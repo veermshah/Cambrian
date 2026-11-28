@@ -27,8 +27,8 @@ import (
 //
 // Mainnet is disabled until the launch chunk flips the gate; until then the
 // factory only accepts "sepolia". 1inch does not deploy on testnets, so on
-// Sepolia GetQuote returns the aggregator error verbatim — the strategist
-// gates on it rather than masking it.
+// Sepolia GetQuote prices known symbols (ETH, WETH, USDC) on mainnet, and
+// returns the aggregator error verbatim for any other token.
 
 const (
 	baseChainIDMainnet uint64 = 8453
@@ -63,18 +63,25 @@ func init() {
 	Register("base", baseFactory)
 }
 
+// baseSepoliaPublicRPC is Base's public, rate-limited Sepolia endpoint,
+// used when ALCHEMY_BASE_SEPOLIA_URL is unset.
+const baseSepoliaPublicRPC = "https://sepolia.base.org"
+
 func baseFactory(cfg Config) (ChainClient, error) {
 	if cfg.Network == "mainnet" {
 		return nil, errors.New("base: mainnet disabled")
 	}
-	if cfg.Network == "" {
+	// The swarm names its test network "devnet" (config.NETWORK); on
+	// Base that is Sepolia. Rejecting "devnet" here meant cmd/swarm could
+	// never boot.
+	if cfg.Network == "" || cfg.Network == "devnet" {
 		cfg.Network = "sepolia"
 	}
 	if cfg.Network != "sepolia" {
 		return nil, fmt.Errorf("base: unsupported network %q (only sepolia until launch)", cfg.Network)
 	}
 	if cfg.RPCURL == "" {
-		return nil, errors.New("base: RPCURL required")
+		cfg.RPCURL = baseSepoliaPublicRPC
 	}
 	cli, err := ethclient.DialContext(context.Background(), cfg.RPCURL)
 	if err != nil {
@@ -154,16 +161,26 @@ func (b *BaseClient) GetTokenBalance(ctx context.Context, address, tokenAddr str
 }
 
 func (b *BaseClient) GetQuote(ctx context.Context, tokenIn, tokenOut string, amount float64) (*Quote, error) {
-	decIn, err := b.decimalsFor(ctx, tokenIn)
-	if err != nil {
-		return nil, err
+	// Symbols resolve to mainnet addresses and are priced on mainnet:
+	// 1inch has no testnet deployment, so a Sepolia node paper-trades at
+	// mainnet prices. Raw addresses keep the node's own chain.
+	quoteChain := b.chainID
+	inAddr, decIn, inSym := resolveBaseToken(tokenIn)
+	outAddr, decOut, outSym := resolveBaseToken(tokenOut)
+	if inSym && outSym {
+		quoteChain = baseChainIDMainnet
+	} else {
+		var err error
+		if decIn, err = b.decimalsFor(ctx, tokenIn); err != nil {
+			return nil, err
+		}
+		if decOut, err = b.decimalsFor(ctx, tokenOut); err != nil {
+			return nil, err
+		}
 	}
-	decOut, err := b.decimalsFor(ctx, tokenOut)
-	if err != nil {
-		return nil, err
-	}
+	tokenIn, tokenOut = inAddr, outAddr
 	atomic := floatToAtomic(amount, decIn)
-	parsed, raw, err := b.aggregator.oneInchGetQuote(ctx, b.chainID, tokenIn, tokenOut, atomic.String())
+	parsed, raw, err := b.aggregator.oneInchGetQuote(ctx, quoteChain, tokenIn, tokenOut, atomic.String())
 	if err != nil {
 		return nil, err
 	}

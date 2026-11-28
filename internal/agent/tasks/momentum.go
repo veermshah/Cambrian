@@ -473,11 +473,16 @@ func SetMomentumDeps(d MomentumDeps) {
 	momentumDeps.Store(&cp)
 }
 
-func momentumFactory(_ context.Context, raw json.RawMessage) (Task, error) {
-	d := momentumDeps.Load()
-	if d == nil {
+func momentumFactory(ctx context.Context, raw json.RawMessage) (Task, error) {
+	shared := momentumDeps.Load()
+	if shared == nil {
 		return nil, errors.New("momentum: SetMomentumDeps not called")
 	}
+	dc := *shared
+	if w := walletsFrom(ctx); w != nil {
+		dc.Wallets = w
+	}
+	d := &dc
 	var cfg MomentumConfig
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &cfg); err != nil {

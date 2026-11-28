@@ -325,11 +325,16 @@ func SetLiquidationHuntingDeps(d LiquidationHuntingDeps) {
 	liquidationHuntingDeps.Store(&cp)
 }
 
-func liquidationHuntingFactory(_ context.Context, raw json.RawMessage) (Task, error) {
-	d := liquidationHuntingDeps.Load()
-	if d == nil {
+func liquidationHuntingFactory(ctx context.Context, raw json.RawMessage) (Task, error) {
+	shared := liquidationHuntingDeps.Load()
+	if shared == nil {
 		return nil, errors.New("liquidation_hunting: SetLiquidationHuntingDeps not called")
 	}
+	dc := *shared
+	if w := walletsFrom(ctx); w != nil {
+		dc.Wallets = w
+	}
+	d := &dc
 	var cfg LiquidationHuntingConfig
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &cfg); err != nil {

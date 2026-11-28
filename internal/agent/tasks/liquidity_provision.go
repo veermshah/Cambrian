@@ -370,11 +370,16 @@ func SetLiquidityProvisionDeps(d LiquidityProvisionDeps) {
 	liquidityProvisionDeps.Store(&cp)
 }
 
-func liquidityProvisionFactory(_ context.Context, raw json.RawMessage) (Task, error) {
-	d := liquidityProvisionDeps.Load()
-	if d == nil {
+func liquidityProvisionFactory(ctx context.Context, raw json.RawMessage) (Task, error) {
+	shared := liquidityProvisionDeps.Load()
+	if shared == nil {
 		return nil, errors.New("liquidity_provision: SetLiquidityProvisionDeps not called")
 	}
+	dc := *shared
+	if w := walletsFrom(ctx); w != nil {
+		dc.Wallets = w
+	}
+	d := &dc
 	var cfg LiquidityProvisionConfig
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &cfg); err != nil {

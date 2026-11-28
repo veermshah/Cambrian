@@ -26,6 +26,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/veermshah/cambrian/internal/agent/tasks"
 	"github.com/veermshah/cambrian/internal/api"
 	"github.com/veermshah/cambrian/internal/backtesting"
 	"github.com/veermshah/cambrian/internal/chain"
@@ -121,6 +122,14 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("chain clients: %w", err)
 	}
+	// Register the shared task dependencies. Without this every task
+	// factory failed with "Set...Deps not called" and no agent booted.
+	// Wallets are per agent: the runtime passes each agent's own wallet
+	// through tasks.WithWallets when it builds the task.
+	tasks.SetMomentumDeps(tasks.MomentumDeps{Clients: chainClients, Now: time.Now})
+	tasks.SetLiquidityProvisionDeps(tasks.LiquidityProvisionDeps{Clients: chainClients, Now: time.Now})
+	tasks.SetLiquidationHuntingDeps(tasks.LiquidationHuntingDeps{Clients: chainClients, Now: time.Now})
+	tasks.SetCrossChainYieldDeps(tasks.CrossChainYieldDeps{Clients: chainClients, Now: time.Now})
 	priceCache := chain.NewPriceCache(chainClients)
 	log.Info("swarm.boot.chains_ok", zap.Int("count", len(chainClients)))
 

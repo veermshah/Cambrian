@@ -637,11 +637,16 @@ func SetCrossChainYieldDeps(d CrossChainYieldDeps) {
 	crossChainYieldDeps.Store(&cp)
 }
 
-func crossChainYieldFactory(_ context.Context, raw json.RawMessage) (Task, error) {
-	d := crossChainYieldDeps.Load()
-	if d == nil {
+func crossChainYieldFactory(ctx context.Context, raw json.RawMessage) (Task, error) {
+	shared := crossChainYieldDeps.Load()
+	if shared == nil {
 		return nil, errors.New("cross_chain_yield: SetCrossChainYieldDeps not called")
 	}
+	dc := *shared
+	if w := walletsFrom(ctx); w != nil {
+		dc.Wallets = w
+	}
+	d := &dc
 	var cfg CrossChainYieldConfig
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &cfg); err != nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/chain"
 	"sync"
 	"time"
 
@@ -211,6 +212,9 @@ func (s *SwarmRuntime) spawnByID(ctx context.Context, agentID string) error {
 	return fmt.Errorf("agent %s not found among active", agentID)
 }
 
+// PaperCapitalUSD is the notional capital a shadow node paper-trades.
+const PaperCapitalUSD = 100.0
+
 // startFromRow builds a Task + Bandit + NodeRunner from the DB row and
 // starts its loops in a background goroutine. Caller-side cancellation
 // happens through stop or stopAll.
@@ -218,13 +222,27 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 	if row.ID == "" {
 		return errors.New("agent row missing id")
 	}
-	task, err := tasks.Build(parent, row.TaskType, row.StrategyConfig)
+	wallet := &chain.Wallet{Chain: row.Chain, Address: row.WalletAddress, KeyEncrypted: row.WalletKeyEncrypted}
+	buildCtx := tasks.WithWallets(parent, map[string]*chain.Wallet{row.Chain: wallet})
+	task, err := tasks.Build(buildCtx, row.TaskType, row.StrategyConfig)
 	if err != nil {
 		return fmt.Errorf("build task: %w", err)
 	}
+	// Seed the task's working capital. Shadow nodes hold no real capital
+	// and paper-trade a notional amount instead.
+	if seeder, ok := task.(tasks.CapitalSeeder); ok {
+		capital := row.CapitalAllocated
+		if capital <= 0 {
+			capital = PaperCapitalUSD
+		}
+		seeder.SeedFreeCapital(capital)
+	}
 	client, err := s.llms.Get(row.StrategistModel)
 	if err != nil {
-		return fmt.Errorf("resolve llm: %w", err)
+		// Boot without a strategist rather than not at all: the fast
+		// loop trades, and each strategist cycle logs the reason.
+		s.log.Warnw("strategist_llm_unavailable", "agent_id", row.ID, "model", row.StrategistModel, "error", err)
+		client = llm.Unavailable(row.StrategistModel, err)
 	}
 	genome := agent.AgentGenome{
 		Name:                      row.Name,

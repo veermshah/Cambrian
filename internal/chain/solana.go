@@ -128,6 +128,7 @@ func (s *SolanaClient) GetTokenBalance(ctx context.Context, address, tokenAddr s
 }
 
 func (s *SolanaClient) GetQuote(ctx context.Context, tokenIn, tokenOut string, amount float64) (*Quote, error) {
+	tokenIn, tokenOut = resolveSolanaToken(tokenIn), resolveSolanaToken(tokenOut)
 	decIn, err := s.decimalsFor(ctx, tokenIn)
 	if err != nil {
 		return nil, err
