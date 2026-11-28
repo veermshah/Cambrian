@@ -27,6 +27,12 @@ type LiquidityProvisionConfig struct {
 	CheckIntervalSecs     float64 `json:"check_interval_secs"`
 	MaxDrawdownPct        float64 `json:"max_drawdown_pct"`
 	MinCapitalToOperate   float64 `json:"min_capital_to_operate"`
+	// EstimatedDailyTurnover is pool volume / TVL per day for a
+	// full-range position. Fee income while in range is
+	// value × fee tier × turnover × concentration, where concentration
+	// is 1/RangeWidthPct (capped at 20x): a narrow band earns more per
+	// dollar but drops out of range and rebalances more often.
+	EstimatedDailyTurnover float64 `json:"estimated_daily_turnover"`
 }
 
 // Clamp envelopes shared by Validate (refuses out-of-range at boot) and
@@ -49,6 +55,9 @@ func (c *LiquidityProvisionConfig) applyDefaults() {
 	}
 	if c.CheckIntervalSecs == 0 {
 		c.CheckIntervalSecs = 60
+	}
+	if c.EstimatedDailyTurnover == 0 {
+		c.EstimatedDailyTurnover = 0.10
 	}
 }
 

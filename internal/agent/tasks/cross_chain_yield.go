@@ -53,6 +53,8 @@ type CrossChainYield struct {
 	lastCheck     time.Time
 	lastRebalance time.Time
 	lastRates     []chain.YieldRate
+	// lastAccrual is when open positions last earned interest.
+	lastAccrual time.Time
 
 	rebalanceHistory []rebalanceEvent
 }
@@ -121,6 +123,9 @@ func (c *CrossChainYield) RunTick(ctx context.Context) ([]Trade, error) {
 
 	now := c.deps.Now()
 
+	// 0. Open positions earn their APY for the time since the last tick.
+	c.accrueLocked(now)
+
 	// 1. Throttle yield-rate polling.
 	if !c.lastCheck.IsZero() && now.Sub(c.lastCheck) < time.Duration(c.cfg.CheckIntervalSecs*float64(time.Second)) {
 		return nil, nil
@@ -139,6 +144,7 @@ func (c *CrossChainYield) RunTick(ctx context.Context) ([]Trade, error) {
 		return nil, fmt.Errorf("cross_chain_yield: fetch rates: %w", err)
 	}
 	c.lastRates = rates
+	c.refreshAPYsLocked(rates)
 	if len(rates) == 0 {
 		return nil, nil
 	}
@@ -647,4 +653,38 @@ func crossChainYieldFactory(_ context.Context, raw json.RawMessage) (Task, error
 
 func init() {
 	Register("cross_chain_yield", crossChainYieldFactory)
+}
+
+// secondsPerYear converts an APY into a per-second growth rate.
+const secondsPerYear = 365 * 24 * 3600.0
+
+// accrueLocked grows every open position by its APY over the time since
+// the previous accrual (simple interest per tick, which compounds across
+// ticks). Without it a yield position never earned anything, so yield
+// agents could only lose money to bridge costs.
+func (c *CrossChainYield) accrueLocked(now time.Time) {
+	if c.lastAccrual.IsZero() || !now.After(c.lastAccrual) {
+		c.lastAccrual = now
+		return
+	}
+	dt := now.Sub(c.lastAccrual).Seconds()
+	c.lastAccrual = now
+	for proto, p := range c.allocation {
+		p.ValueUSD *= 1 + p.APY*dt/secondsPerYear
+		c.allocation[proto] = p
+	}
+}
+
+// refreshAPYsLocked moves open positions to the protocol's current rate:
+// a deposit earns the market rate, not the rate on the day it entered.
+func (c *CrossChainYield) refreshAPYsLocked(rates []chain.YieldRate) {
+	for proto, p := range c.allocation {
+		for _, r := range rates {
+			if r.Protocol == proto && r.Chain == p.Chain {
+				p.APY = r.APY
+				c.allocation[proto] = p
+				break
+			}
+		}
+	}
 }
