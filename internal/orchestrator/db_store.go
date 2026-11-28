@@ -142,6 +142,7 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
 		); err != nil {
 			return state, fmt.Errorf("scan agent snapshot: %w", err)
 		}
+		snap.LifetimeNetUSD = pnl
 		// Drawdown: (peak - current) / peak, clamped to [0, 1]. If peak
 		// is zero (never traded) drawdown is zero — policy treats this
 		// as "no signal".

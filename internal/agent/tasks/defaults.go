@@ -65,7 +65,7 @@ func DefaultConfig(taskType, chainName string) map[string]interface{} {
 			"min_profit_usd":          1,
 			"health_factor_threshold": 1.0,
 			"check_interval_secs":     60,
-			"max_position_size_usd":   2000,
+			"max_position_size_usd":   500,
 			"max_daily_liquidations":  10,
 			"min_capital_to_operate":  10,
 		}

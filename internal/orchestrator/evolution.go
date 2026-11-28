@@ -48,7 +48,16 @@ func Mutate(rng *rand.Rand, parent agent.AgentGenome) agent.AgentGenome {
 func mutateTaskModule(rng *rand.Rand, g agent.AgentGenome) agent.AgentGenome {
 	if g.StrategyConfig != nil {
 		out := make(map[string]interface{}, len(g.StrategyConfig))
-		for k, v := range g.StrategyConfig {
+		// Visit keys in sorted order: ranging over the map directly made
+		// the rng draws land on different keys run to run, so Mutate was
+		// not deterministic for a given rng as documented.
+		keys := make([]string, 0, len(g.StrategyConfig))
+		for k := range g.StrategyConfig {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			v := g.StrategyConfig[k]
 			switch x := v.(type) {
 			case float64:
 				if rng.Float64() < 0.50 {

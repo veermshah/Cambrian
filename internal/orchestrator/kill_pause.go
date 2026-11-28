@@ -75,6 +75,12 @@ type AgentSnapshot struct {
 	// parent itself is middling.
 	CladeProfitableEpochs int
 	CladeLosingEpochs     int
+
+	// LifetimeNetUSD is net profit since birth. A losing streak only
+	// kills an agent that is also down over its life: a liquidation
+	// hunter that bleeds rent through calm weeks and earns in crashes is
+	// lumpy, not broken. Unknown (zero) keeps the old behaviour.
+	LifetimeNetUSD float64
 }
 
 // LifecyclePolicyConfig pins the thresholds DeterministicPolicy uses.
@@ -153,7 +159,7 @@ func killReason(now time.Time, cfg LifecyclePolicyConfig, s AgentSnapshot) (stri
 	if s.Drawdown >= cfg.MaxDrawdownFraction {
 		return "max_drawdown_exceeded", true
 	}
-	if s.ConsecutiveLosingEpochs >= cfg.MaxConsecutiveLosingEpochs {
+	if s.ConsecutiveLosingEpochs >= cfg.MaxConsecutiveLosingEpochs && s.LifetimeNetUSD <= 0 {
 		return "consecutive_losing_epochs", true
 	}
 	if s.OperatingDebtUSD > cfg.MaxOperatingDebtUSD {
