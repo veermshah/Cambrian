@@ -45,14 +45,17 @@ var validActionSignals = map[string]struct{}{
 // json-encoded user prompt. The system prompt is the agent's persisted
 // strategist_prompt; this struct is the payload that varies per call.
 type StrategistInput struct {
-	AgentName    string                 `json:"agent_name"`
-	TaskType     string                 `json:"task_type"`
-	Chain        string                 `json:"chain"`
-	State        map[string]interface{} `json:"task_state"`
-	Bandit       map[string]interface{} `json:"bandit"`
-	Postmortems  []string               `json:"recent_postmortems,omitempty"`
-	IntelSummary []string               `json:"recent_intel,omitempty"`
-	LearnedRules []LearnedRule          `json:"learned_rules,omitempty"`
+	AgentName string                 `json:"agent_name"`
+	TaskType  string                 `json:"task_type"`
+	Chain     string                 `json:"chain"`
+	State     map[string]interface{} `json:"task_state"`
+	// StrategyConfig is the genome's strategy config: the keys the
+	// strategist may adjust.
+	StrategyConfig map[string]interface{} `json:"strategy_config,omitempty"`
+	Bandit         map[string]interface{} `json:"bandit"`
+	Postmortems    []string               `json:"recent_postmortems,omitempty"`
+	IntelSummary   []string               `json:"recent_intel,omitempty"`
+	LearnedRules   []LearnedRule          `json:"learned_rules,omitempty"`
 }
 
 // DecisionStore is the small DB surface the strategist needs. The
@@ -92,6 +95,9 @@ type Strategist struct {
 	Store           DecisionStore
 	Log             Logger
 	MaxOutputTokens int
+	// Lessons are distilled postmortems from dead agents, shared across
+	// the swarm so the living can avoid how their relatives died.
+	Lessons []string
 }
 
 // Run executes one strategist cycle: gather state, prompt LLM, parse
@@ -135,10 +141,7 @@ func (s *Strategist) Run(ctx context.Context) error {
 		return fmt.Errorf("strategist: marshal input: %w", err)
 	}
 
-	system := s.Genome.StrategistPrompt
-	if system == "" {
-		system = defaultStrategistSystem
-	}
+	system := StrategistSystemPrompt(s.Genome.StrategistPrompt)
 
 	resp, err := s.LLM.Complete(ctx, system, string(inputJSON), maxTokens)
 	if err != nil {
@@ -231,11 +234,13 @@ func (s *Strategist) buildInput(ctx context.Context) (*StrategistInput, error) {
 		return nil, fmt.Errorf("task.GetStateSummary: %w", err)
 	}
 	in := &StrategistInput{
-		AgentName:    s.AgentName,
-		TaskType:     s.Genome.TaskType,
-		Chain:        s.Genome.Chain,
-		State:        state,
-		LearnedRules: s.Genome.LearnedRules,
+		AgentName:      s.AgentName,
+		TaskType:       s.Genome.TaskType,
+		Chain:          s.Genome.Chain,
+		State:          state,
+		StrategyConfig: s.Genome.StrategyConfig,
+		LearnedRules:   s.Genome.LearnedRules,
+		Postmortems:    s.Lessons,
 	}
 	if s.Bandit != nil {
 		raw, err := s.Bandit.SaveState()
@@ -347,8 +352,25 @@ and learned rules. You return a JSON object with these fields:
 Constraints:
   - Make exactly one adjustment per call (or none).
   - Output only the JSON object, no surrounding prose.
-  - Never adjust keys you don't recognize.
+  - Never adjust keys you don't recognize. Adjustable keys are the ones
+    in strategy_config; values outside their safe range are clamped.
+  - recent_postmortems are lessons from agents in this swarm that died.
+    Use them to avoid repeating their failures.
+  - new_learned_rule, when present, is {"text": "<one durable rule>"}.
 `
+
+// StrategistSystemPrompt combines the fixed output contract with the
+// agent's own evolved strategy prompt. The genome prompt alone carries no
+// output format, so a model given only it would not return the JSON the
+// strategist parses; the contract always comes first and the evolved
+// part follows. The result is stable per agent, so it caches.
+func StrategistSystemPrompt(genomePrompt string) string {
+	p := strings.TrimSpace(genomePrompt)
+	if p == "" {
+		return defaultStrategistSystem
+	}
+	return defaultStrategistSystem + "\nThis agent's strategy, evolved by the swarm:\n" + p + "\n"
+}
 
 // strategistInputDeadline is the soft time budget for the entire
 // strategist cycle (build input + LLM call + parse + apply + persist).

@@ -161,3 +161,16 @@ func TestExtractJSONObject(t *testing.T) {
 		}
 	}
 }
+
+func TestStrategistSystemPromptKeepsOutputContract(t *testing.T) {
+	got := StrategistSystemPrompt("you trade momentum on SOL")
+	if !strings.HasPrefix(got, defaultStrategistSystem) {
+		t.Fatal("evolved prompt must not replace the JSON output contract")
+	}
+	if !strings.Contains(got, "you trade momentum on SOL") {
+		t.Fatal("evolved prompt missing")
+	}
+	if StrategistSystemPrompt("  ") != defaultStrategistSystem {
+		t.Fatal("blank genome prompt should yield the default contract only")
+	}
+}
