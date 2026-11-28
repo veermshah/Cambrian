@@ -1,11 +1,13 @@
 package orchestrator
 
 import (
+	"math"
 	"math/rand/v2"
 	"strings"
 	"testing"
 
 	"github.com/veermshah/cambrian/internal/agent"
+	"github.com/veermshah/cambrian/internal/agent/tasks"
 )
 
 // validParent is the canonical healthy genome we mutate from. Validate()
@@ -216,4 +218,40 @@ func TestMutate_NilRNGSafe(t *testing.T) {
 	if err := child.Validate(); err != nil {
 		t.Errorf("nil rng child failed validate: %v", err)
 	}
+}
+
+func TestMutateKeepsIntegralConfigValuesIntegral(t *testing.T) {
+	parent := agent.AgentGenome{
+		TaskType: "momentum", Chain: "solana",
+		StrategyConfig: map[string]interface{}{"max_daily_trades": 6.0, "entry_threshold_pct": 0.02},
+	}
+	for seed := uint64(0); seed < 50; seed++ {
+		child := Mutate(rand.New(rand.NewPCG(seed, seed)), parent)
+		v := child.StrategyConfig["max_daily_trades"].(float64)
+		if v != math.Trunc(v) {
+			t.Fatalf("seed %d: max_daily_trades mutated to non-integer %v", seed, v)
+		}
+	}
+}
+
+func TestMutateResetsConfigWhenChainOrTaskChanges(t *testing.T) {
+	parent := agent.AgentGenome{
+		TaskType: "momentum", Chain: "solana",
+		StrategyConfig:     tasks.DefaultConfig("momentum", "solana"),
+		ReproductionPolicy: agent.ReproductionPolicy{AllowChainMutation: true, AllowTaskTypeMutation: true},
+	}
+	for seed := uint64(0); seed < 400; seed++ {
+		child := Mutate(rand.New(rand.NewPCG(seed, 1)), parent)
+		if child.Chain == parent.Chain && child.TaskType == parent.TaskType {
+			continue
+		}
+		want := tasks.DefaultConfig(child.TaskType, child.Chain)
+		for k := range want {
+			if _, ok := child.StrategyConfig[k]; !ok {
+				t.Fatalf("seed %d: child %s/%s config missing %q", seed, child.TaskType, child.Chain, k)
+			}
+		}
+		return
+	}
+	t.Skip("no chain or task mutation in 400 seeds")
 }

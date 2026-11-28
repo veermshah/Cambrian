@@ -2,11 +2,13 @@ package orchestrator
 
 import (
 	"fmt"
-	"github.com/veermshah/cambrian/internal/llm"
+	"math"
 	"math/rand/v2"
 	"sort"
 
 	"github.com/veermshah/cambrian/internal/agent"
+	"github.com/veermshah/cambrian/internal/agent/tasks"
+	"github.com/veermshah/cambrian/internal/llm"
 )
 
 // Mutate produces a copy of parent with one or more module mutations
@@ -50,7 +52,15 @@ func mutateTaskModule(rng *rand.Rand, g agent.AgentGenome) agent.AgentGenome {
 			switch x := v.(type) {
 			case float64:
 				if rng.Float64() < 0.50 {
-					out[k] = clampFloat(x * uniform(rng, 0.8, 1.2))
+					m := clampFloat(x * uniform(rng, 0.8, 1.2))
+					// Configs arrive as JSON, so integer fields such as
+					// max_daily_trades decode as float64. Keep integral
+					// values integral, or the task's json.Unmarshal into
+					// an int field rejects the child's config.
+					if x == math.Trunc(x) {
+						m = math.Round(m)
+					}
+					out[k] = m
 				} else {
 					out[k] = x
 				}
@@ -71,11 +81,18 @@ func mutateTaskModule(rng *rand.Rand, g agent.AgentGenome) agent.AgentGenome {
 		g.StrategyConfig = out
 	}
 
+	chainBefore, taskBefore := g.Chain, g.TaskType
 	if g.ReproductionPolicy.AllowChainMutation && rng.Float64() < 0.05 {
 		g.Chain = swapChain(rng, g.Chain)
 	}
 	if g.ReproductionPolicy.AllowTaskTypeMutation && rng.Float64() < 0.05 {
 		g.TaskType = swapTaskType(rng, g.TaskType)
+	}
+	// A config names its chain, pair and protocols, so a child that moved
+	// chain or task starts from that combination's defaults instead of
+	// inheriting a config its new task would reject.
+	if g.Chain != chainBefore || g.TaskType != taskBefore {
+		g.StrategyConfig = tasks.DefaultConfig(g.TaskType, g.Chain)
 	}
 	return g
 }
