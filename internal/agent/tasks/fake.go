@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"sync"
 )
 
 // FakeTask is a deterministic Task implementation for tests. Used by
@@ -32,10 +33,16 @@ type FakeTask struct {
 	CloseAllCallCount int
 }
 
+// fakeTickMu guards RunTickCallCount. It is package-level so FakeTask
+// stays copyable (FakeFactory copies a seed by value).
+var fakeTickMu sync.Mutex
+
 var _ Task = (*FakeTask)(nil)
 
 // RunTick records the call and returns the preconfigured trades/err.
 func (f *FakeTask) RunTick(_ context.Context) ([]Trade, error) {
+	fakeTickMu.Lock()
+	defer fakeTickMu.Unlock()
 	f.RunTickCallCount++
 	return f.TickTrades, f.TickErr
 }
@@ -60,6 +67,14 @@ func (f *FakeTask) GetPositionValue(_ context.Context) (float64, error) {
 func (f *FakeTask) CloseAllPositions(_ context.Context) ([]Trade, error) {
 	f.CloseAllCallCount++
 	return f.CloseTrades, f.CloseErr
+}
+
+// TickCalls returns RunTickCallCount under the lock, for tests that
+// read it while another goroutine is ticking the task.
+func (f *FakeTask) TickCalls() int {
+	fakeTickMu.Lock()
+	defer fakeTickMu.Unlock()
+	return f.RunTickCallCount
 }
 
 // FakeFactory returns a TaskFactory that yields a FakeTask. The seed
