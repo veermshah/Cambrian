@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"fmt"
+	"github.com/veermshah/cambrian/internal/llm"
 	"math/rand/v2"
 	"sort"
 
@@ -212,16 +213,12 @@ func swapTaskType(rng *rand.Rand, current string) string {
 	return options[rng.IntN(len(options))]
 }
 
-// swapModel picks uniformly from the registered LLM models. Cost-adjusted
-// weighting comes in chunk 19.
+// swapModel picks a strategist model from llm.EvolvableModels: the
+// current Claude family, plus OpenAI models only when an OpenAI key is
+// configured. Agents pay for their own tokens, so selection decides
+// whether Opus-level reasoning earns its price over Haiku for a niche.
 func swapModel(rng *rand.Rand, current string) string {
-	options := []string{
-		"claude-haiku-4-5-20251001",
-		"claude-sonnet-4-6",
-		"claude-opus-4-7",
-		"gpt-4o",
-		"gpt-4o-mini",
-	}
+	options := llm.EvolvableModels()
 	return options[rng.IntN(len(options))]
 }
 

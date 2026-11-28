@@ -111,9 +111,9 @@ func TestQualityCheck_UnknownVerdictCollapsesToRevise(t *testing.T) {
 
 func TestQualityCheck_MissingFieldsRejectedAsRevise(t *testing.T) {
 	cases := []string{
-		`{"verdict":"approve"}`,                          // missing reasoning
-		`{"reasoning":"looks good"}`,                     // missing verdict
-		`{}`,                                              // both missing
+		`{"verdict":"approve"}`,      // missing reasoning
+		`{"reasoning":"looks good"}`, // missing verdict
+		`{}`,                         // both missing
 		`prefix {"verdict":"approve","reasoning":""}suffix`, // empty reasoning
 	}
 	for _, resp := range cases {
@@ -228,11 +228,11 @@ func TestRewritePrompt_LLMErrorPropagates(t *testing.T) {
 
 func TestNormalizeVerdict(t *testing.T) {
 	cases := map[string]QualityVerdict{
-		"approve":  VerdictApprove,
-		"REJECT":   VerdictReject,
+		"approve":   VerdictApprove,
+		"REJECT":    VerdictReject,
 		"  Revise ": VerdictRevise,
-		"":         VerdictRevise,
-		"maybe":    VerdictRevise,
+		"":          VerdictRevise,
+		"maybe":     VerdictRevise,
 	}
 	for in, want := range cases {
 		if got := normalizeVerdict(in); got != want {

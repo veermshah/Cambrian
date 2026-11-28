@@ -118,4 +118,3 @@ func decryptBaseKey(masterKey, blob []byte) ([]byte, error) {
 	}
 	return pt, nil
 }
-

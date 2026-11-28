@@ -12,6 +12,10 @@
 #
 # Re-running this command is idempotent — nodes whose `name` already
 # exists in the agents table are skipped.
+#
+# Strategist models are spread across the Claude 5.5 family on purpose.
+# Each agent pays for its own tokens, so selection decides whether a
+# niche earns Opus-level reasoning or does as well on Haiku.
 
 nodes:
   # ---- Funded nodes (3) ----
@@ -20,21 +24,21 @@ nodes:
     chain: solana
     node_class: funded
     capital_usd: 100
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-haiku-5-5
 
   - name: yield-base-1
     task_type: cross_chain_yield
     chain: base
     node_class: funded
     capital_usd: 100
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-haiku-5-5
 
   - name: lp-sol-1
     task_type: liquidity_provision
     chain: solana
     node_class: funded
     capital_usd: 100
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-sonnet-5-5
 
   # ---- Shadow nodes (5) — paper-trade, no real capital ----
   - name: liq-sol-1
@@ -42,32 +46,32 @@ nodes:
     chain: solana
     node_class: shadow
     capital_usd: 0
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-haiku-5-5
 
   - name: liq-base-1
     task_type: liquidation_hunting
     chain: base
     node_class: shadow
     capital_usd: 0
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-opus-5-5
 
   - name: momo-sol-1
     task_type: momentum
     chain: solana
     node_class: shadow
     capital_usd: 0
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-sonnet-5-5
 
   - name: momo-base-1
     task_type: momentum
     chain: base
     node_class: shadow
     capital_usd: 0
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-haiku-5-5
 
   - name: lp-base-1
     task_type: liquidity_provision
     chain: base
     node_class: shadow
     capital_usd: 0
-    strategist_model: claude-haiku-4-5-20251001
+    strategist_model: claude-haiku-5-5

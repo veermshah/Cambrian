@@ -38,11 +38,11 @@ func baseMomentumCfg() MomentumConfig {
 
 func stageQuote(fake *chain.FakeChainClient, in, out string, price float64) {
 	fake.WithQuote(in, out, &chain.Quote{
-		TokenIn:  in,
-		TokenOut: out,
-		AmountIn: 1,
+		TokenIn:   in,
+		TokenOut:  out,
+		AmountIn:  1,
 		AmountOut: price,
-		Price:    price,
+		Price:     price,
 	})
 }
 
@@ -215,7 +215,7 @@ func TestMomentum_ApplyAdjustmentsClamps(t *testing.T) {
 	now := time.Date(2026, 6, 9, 12, 0, 0, 0, time.UTC)
 	task := newMomentum(t, baseMomentumCfg(), fake, func() time.Time { return now })
 	if err := task.ApplyAdjustments(map[string]interface{}{
-		"entry_threshold_pct":     float64(99.0),  // way above ceil
+		"entry_threshold_pct":     float64(99.0),   // way above ceil
 		"stop_loss_per_trade_pct": float64(0.0001), // below floor
 		"max_daily_trades":        float64(99999),  // above ceil
 		"volume_confirmation":     true,

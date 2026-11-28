@@ -10,18 +10,18 @@ import (
 //
 // Units:
 //   - LookbackMinutes:      window length for the breakout reference
-//                           price; 60–240 (1–4 hour) per spec line 321.
+//     price; 60–240 (1–4 hour) per spec line 321.
 //   - EntryThresholdPct:    fraction in (0, 1]. Price must close above
-//                           rolling-high × (1 + threshold) to trigger
-//                           entry. 0.02 = +2 %.
+//     rolling-high × (1 + threshold) to trigger
+//     entry. 0.02 = +2 %.
 //   - ExitThresholdPct:     fraction in (0, 1]. Price below rolling-mid
-//                           × (1 − threshold) flattens the position.
+//     × (1 − threshold) flattens the position.
 //   - VolumeConfirmation:   require volume above the lookback average.
 //   - CheckIntervalSecs:    poll cadence (spec: 30 s).
 //   - MaxPositionSizePct:   cap on per-trade notional as a fraction
-//                           of free capital.
+//     of free capital.
 //   - MaxDrawdownPct:       overall drawdown cap before the task
-//                           refuses to open new positions.
+//     refuses to open new positions.
 //   - StopLossPerTradePct:  per-position stop in fraction of entry.
 //   - MaxDailyTrades:       per-UTC-day execution cap.
 //   - MinCapitalToOperate:  USD floor below which RunTick is a no-op.

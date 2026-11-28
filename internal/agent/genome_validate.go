@@ -10,10 +10,10 @@ import (
 // how to run. Matches the CHECK constraint on `agents.task_type` from
 // the chunk 2 schema and spec line 584.
 var validTaskTypes = map[string]struct{}{
-	"cross_chain_yield":    {},
-	"liquidity_provision":  {},
-	"liquidation_hunting":  {},
-	"momentum":             {},
+	"cross_chain_yield":   {},
+	"liquidity_provision": {},
+	"liquidation_hunting": {},
+	"momentum":            {},
 }
 
 // validChains is the closed set of supported chains. Spec line 585.

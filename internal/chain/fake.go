@@ -18,9 +18,9 @@ import (
 type FakeChainClient struct {
 	mu sync.RWMutex
 
-	chainName    string
-	nativeToken  string
-	dryRunOnly   bool
+	chainName   string
+	nativeToken string
+	dryRunOnly  bool
 
 	balances      map[string]float64            // address -> native balance
 	tokenBalances map[string]map[string]float64 // address -> tokenAddr -> balance
@@ -31,9 +31,9 @@ type FakeChainClient struct {
 	simResult *SimResult
 
 	// Recorded calls — useful for assertions.
-	Swaps         []*Quote
-	Sent          []*Transaction
-	Liquidations  []*LendingPosition
+	Swaps        []*Quote
+	Sent         []*Transaction
+	Liquidations []*LendingPosition
 }
 
 // Compile-time conformance: every method on ChainClient is implemented.

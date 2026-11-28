@@ -17,7 +17,7 @@ type noopStore struct{}
 func (noopStore) LoadEpochState(_ context.Context, epochID string) (orchestrator.EpochState, error) {
 	return orchestrator.EpochState{EpochID: epochID, StartedAt: time.Now()}, nil
 }
-func (noopStore) PersistLedger(context.Context, orchestrator.Ledger) error { return nil }
+func (noopStore) PersistLedger(context.Context, orchestrator.Ledger) error       { return nil }
 func (noopStore) PersistSweep(context.Context, orchestrator.SweepDecision) error { return nil }
 func (noopStore) PersistOffspringDecision(context.Context, orchestrator.OffspringDecision) error {
 	return nil
@@ -67,4 +67,4 @@ func (f *fakeRedis) Subscribe(context.Context, ...string) (<-chan redis.Message,
 }
 func (*fakeRedis) Set(context.Context, string, string, time.Duration) error { return nil }
 func (*fakeRedis) Get(context.Context, string) (string, bool, error)        { return "", false, nil }
-func (*fakeRedis) Close() error                                              { return nil }
+func (*fakeRedis) Close() error                                             { return nil }

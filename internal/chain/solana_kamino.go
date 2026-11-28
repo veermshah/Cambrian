@@ -50,15 +50,15 @@ import (
 //    104     56   padding1 ([u64; 7])
 
 const (
-	kaminoProgramID            = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"
-	kaminoObligationHeaderLen  = 96
-	kaminoNumDeposits          = 8
-	kaminoCollateralSize       = 136
-	kaminoNumBorrows           = 5
-	kaminoBorrowSize           = 160
-	kaminoBorrowsOffset        = kaminoObligationHeaderLen + kaminoNumDeposits*kaminoCollateralSize + 8 + 16 // 1208
-	kaminoObligationMinLen     = kaminoBorrowsOffset + kaminoNumBorrows*kaminoBorrowSize                    // 2008
-	kaminoScaledFractionShift  = 60
+	kaminoProgramID           = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"
+	kaminoObligationHeaderLen = 96
+	kaminoNumDeposits         = 8
+	kaminoCollateralSize      = 136
+	kaminoNumBorrows          = 5
+	kaminoBorrowSize          = 160
+	kaminoBorrowsOffset       = kaminoObligationHeaderLen + kaminoNumDeposits*kaminoCollateralSize + 8 + 16 // 1208
+	kaminoObligationMinLen    = kaminoBorrowsOffset + kaminoNumBorrows*kaminoBorrowSize                     // 2008
+	kaminoScaledFractionShift = 60
 )
 
 // kaminoObligationDiscriminator is the anchor sighash for
@@ -74,9 +74,9 @@ type KaminoCollateral struct {
 
 // KaminoBorrow is the parsed view of one borrow slot.
 type KaminoBorrow struct {
-	Reserve         solana.PublicKey
-	BorrowedAmount  float64 // Q60-decoded
-	MarketValueUSD  float64
+	Reserve        solana.PublicKey
+	BorrowedAmount float64 // Q60-decoded
+	MarketValueUSD float64
 }
 
 // KaminoObligation is the subset of fields we surface upward.
@@ -174,14 +174,14 @@ func fetchKaminoPositions(ctx context.Context, rpcClient *rpc.Client) ([]Lending
 				hf = obl.DepositedValue / b.MarketValueUSD
 			}
 			positions = append(positions, LendingPosition{
-				Chain:           "solana",
-				Protocol:        "kamino",
-				Owner:           obl.Owner.String(),
-				CollateralAsset: biggest.Reserve.String(),
-				CollateralAmt:   biggest.MarketValueUSD,
-				DebtAsset:       b.Reserve.String(),
-				DebtAmt:         b.MarketValueUSD,
-				HealthFactor:    hf,
+				Chain:            "solana",
+				Protocol:         "kamino",
+				Owner:            obl.Owner.String(),
+				CollateralAsset:  biggest.Reserve.String(),
+				CollateralAmt:    biggest.MarketValueUSD,
+				DebtAsset:        b.Reserve.String(),
+				DebtAmt:          b.MarketValueUSD,
+				HealthFactor:     hf,
 				LiquidationBonus: 0,
 			})
 		}

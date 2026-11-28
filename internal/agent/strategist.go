@@ -35,10 +35,10 @@ type StrategistResponse struct {
 // Anything else is treated as "continue" with the offending value
 // echoed back in the decision row's reasoning.
 var validActionSignals = map[string]struct{}{
-	"continue":  {},
-	"pause":     {},
+	"continue":   {},
+	"pause":      {},
 	"aggressive": {},
-	"defensive": {},
+	"defensive":  {},
 }
 
 // StrategistInput is what the strategist hands to the LLM via

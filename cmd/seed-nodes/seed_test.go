@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/veermshah/cambrian/internal/llm"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +17,7 @@ import (
 // fakeStore satisfies seedStore + the spawn func signature. It tracks
 // which agents exist by name and remembers the rows handed to Spawn.
 type fakeStore struct {
-	mu      sync.Mutex
+	mu       sync.Mutex
 	existing map[string]db.Agent
 	spawned  []db.Agent
 }
@@ -134,7 +135,7 @@ func TestSeedSpec_ToAgentRowAppliesDefaults(t *testing.T) {
 		NodeClass: "shadow", CapitalUSD: 50,
 	}
 	row := spec.ToAgentRow(&chain.Wallet{Address: "addr-1", KeyEncrypted: []byte{1, 2, 3}})
-	if row.StrategistModel != "claude-haiku-4-5-20251001" {
+	if row.StrategistModel != llm.DefaultStrategistModel {
 		t.Errorf("default model = %q", row.StrategistModel)
 	}
 	if row.StrategistIntervalSeconds != 14400 {

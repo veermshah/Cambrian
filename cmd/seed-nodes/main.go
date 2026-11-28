@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/llm"
 	"log"
 	"os"
 	"time"
@@ -108,14 +109,14 @@ func run(args []string) error {
 
 // SeedSpec is one node line in the YAML.
 type SeedSpec struct {
-	Name              string  `yaml:"name"`
-	TaskType          string  `yaml:"task_type"`
-	Chain             string  `yaml:"chain"`
-	NodeClass         string  `yaml:"node_class"`
-	CapitalUSD        float64 `yaml:"capital_usd"`
-	StrategistModel   string  `yaml:"strategist_model,omitempty"`
-	StrategistPrompt  string  `yaml:"strategist_prompt,omitempty"`
-	StrategistInterval int    `yaml:"strategist_interval_seconds,omitempty"`
+	Name               string  `yaml:"name"`
+	TaskType           string  `yaml:"task_type"`
+	Chain              string  `yaml:"chain"`
+	NodeClass          string  `yaml:"node_class"`
+	CapitalUSD         float64 `yaml:"capital_usd"`
+	StrategistModel    string  `yaml:"strategist_model,omitempty"`
+	StrategistPrompt   string  `yaml:"strategist_prompt,omitempty"`
+	StrategistInterval int     `yaml:"strategist_interval_seconds,omitempty"`
 }
 
 // SeedReport summarizes a run. Lines is one human-readable string per
@@ -207,7 +208,7 @@ func (s SeedSpec) Validate() error {
 func (s SeedSpec) ToAgentRow(wallet *chain.Wallet) db.Agent {
 	model := s.StrategistModel
 	if model == "" {
-		model = "claude-haiku-4-5-20251001"
+		model = llm.DefaultStrategistModel
 	}
 	interval := s.StrategistInterval
 	if interval <= 0 {

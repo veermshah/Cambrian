@@ -388,11 +388,11 @@ func (m *Momentum) maybeEnterLocked(now time.Time, price float64) []Trade {
 		IsPaperTrade: true,
 		ExecutedAt:   now,
 		Metadata: map[string]interface{}{
-			"entry_price":  price,
-			"stop_price":   pos.StopPrice,
-			"window_high":  high,
-			"trigger":      trigger,
-			"avg_volume":   avgVol,
+			"entry_price": price,
+			"stop_price":  pos.StopPrice,
+			"window_high": high,
+			"trigger":     trigger,
+			"avg_volume":  avgVol,
 		},
 	}}
 }

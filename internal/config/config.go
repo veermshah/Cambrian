@@ -43,12 +43,22 @@ type Config struct {
 	// Defaults to 100.
 	MonthlyBudgetUSD float64
 
+	// OrchestratorModel is the Claude model behind the epoch-level calls:
+	// offspring quality checks, the bull/bear/synthesis review and
+	// postmortems. Defaults to claude-opus-5-5. Agent strategists use the
+	// model in their own genome, which evolution can change.
+	OrchestratorModel string
+
 	// LogLevel is one of debug | info | warn | error. Defaults to "info".
 	LogLevel string
 
 	// APIKey gates the dashboard API via the X-Api-Key header.
 	APIKey string
 }
+
+// DefaultOrchestratorModel is the orchestrator's Claude model when
+// ORCHESTRATOR_MODEL is unset.
+const DefaultOrchestratorModel = "claude-opus-5-5"
 
 // Load reads, validates, and returns the configuration. Returns an error
 // naming any missing required variable or invalid value.
@@ -92,6 +102,11 @@ func Load() (*Config, error) {
 	cfg.AlchemyBaseSepoliaURL = os.Getenv("ALCHEMY_BASE_SEPOLIA_URL")
 	cfg.TelegramBotToken = os.Getenv("TELEGRAM_BOT_TOKEN")
 	cfg.TelegramChatID = os.Getenv("TELEGRAM_CHAT_ID")
+
+	cfg.OrchestratorModel = os.Getenv("ORCHESTRATOR_MODEL")
+	if cfg.OrchestratorModel == "" {
+		cfg.OrchestratorModel = DefaultOrchestratorModel
+	}
 
 	cfg.LogLevel = os.Getenv("LOG_LEVEL")
 	if cfg.LogLevel == "" {

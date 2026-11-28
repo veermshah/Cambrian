@@ -22,9 +22,9 @@ import (
 // Morpho Blue exposes `state.supplyApy` as a plain decimal already.
 
 type baseYieldClient struct {
-	http        *http.Client
-	aaveURL     string
-	morphoURL   string
+	http      *http.Client
+	aaveURL   string
+	morphoURL string
 }
 
 func newBaseYieldClient(extra map[string]string) *baseYieldClient {

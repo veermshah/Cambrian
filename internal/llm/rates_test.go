@@ -7,17 +7,21 @@ import (
 
 func TestRatesKnownInputKnownCost(t *testing.T) {
 	cases := []struct {
-		model  string
-		in     int
-		out    int
-		want   float64
+		model string
+		in    int
+		out   int
+		want  float64
 	}{
 		// 1M in + 1M out, haiku-4-5: $1 + $5 = $6.
 		{"claude-haiku-4-5-20251001", 1_000_000, 1_000_000, 6.00},
 		// 100k in + 50k out, sonnet-4-6: 0.3 + 0.75 = $1.05.
 		{"claude-sonnet-4-6", 100_000, 50_000, 1.05},
-		// 10k in + 5k out, opus-4-7: 0.15 + 0.375 = $0.525.
-		{"claude-opus-4-7", 10_000, 5_000, 0.525},
+		// 10k in + 5k out, opus-4-7: 0.05 + 0.125 = $0.175.
+		{"claude-opus-4-7", 10_000, 5_000, 0.175},
+		// 10k in + 5k out, opus-5-5: 0.04 + 0.10 = $0.14.
+		{"claude-opus-5-5", 10_000, 5_000, 0.14},
+		// 1M in + 1M out, haiku-5-5: 0.10 + 0.50 = $0.60.
+		{"claude-haiku-5-5", 1_000_000, 1_000_000, 0.60},
 		// 1M in + 1M out, gpt-4o: 2.50 + 10.00 = $12.50.
 		{"gpt-4o", 1_000_000, 1_000_000, 12.50},
 		// 1M in + 1M out, gpt-4o-mini: 0.15 + 0.60 = $0.75.
@@ -66,5 +70,17 @@ func TestEveryRegisteredModelHasNonZeroCost(t *testing.T) {
 		if rate.InputPerToken <= 0 || rate.OutputPerToken <= 0 {
 			t.Errorf("%s: rate row has non-positive entry: %+v", model, rate)
 		}
+	}
+}
+
+func TestUsageCostPricesCacheReadsAndWrites(t *testing.T) {
+	// sonnet-5-5: 1000 fresh in ($0.002), 1000 cache write at 1.25x
+	// ($0.0025), 10000 cache read at 0.05x ($0.001), 100 out ($0.001).
+	got := computeUsageCost("claude-sonnet-5-5", Usage{
+		InputTokens: 1000, CacheWriteTokens: 1000, CacheReadTokens: 10000, OutputTokens: 100,
+	})
+	want := 0.002 + 0.0025 + 0.001 + 0.001
+	if math.Abs(got-want) > 1e-12 {
+		t.Errorf("computeUsageCost = %v, want %v", got, want)
 	}
 }

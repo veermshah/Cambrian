@@ -34,9 +34,9 @@ const (
 )
 
 type aggregatorClient struct {
-	http       *http.Client
-	oneInchURL string
-	oneInchKey string
+	http        *http.Client
+	oneInchURL  string
+	oneInchKey  string
 	paraswapURL string
 }
 

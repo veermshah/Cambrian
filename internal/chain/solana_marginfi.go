@@ -38,10 +38,10 @@ import (
 // in human-readable units.
 
 const (
-	marginFiProgramID  = "MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA"
-	marginFiAccountLen = 8 + 32 + 32 + (16 * 104) + 8 // disc+group+authority+balances+flags
-	marginFiBalanceLen = 104
-	marginFiBalancesOffset = 8 + 32 + 32              // 72
+	marginFiProgramID      = "MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA"
+	marginFiAccountLen     = 8 + 32 + 32 + (16 * 104) + 8 // disc+group+authority+balances+flags
+	marginFiBalanceLen     = 104
+	marginFiBalancesOffset = 8 + 32 + 32 // 72
 	marginFiNumBalances    = 16
 )
 
@@ -53,10 +53,10 @@ var marginFiAccountDiscriminator = [8]byte{0x43, 0xb2, 0x82, 0x6d, 0x7e, 0x72, 0
 
 // MarginFiBalance is one decoded slot from a MarginAccount.
 type MarginFiBalance struct {
-	Active            bool
-	BankPubkey        solana.PublicKey
-	AssetShares       float64 // human-readable (WrappedI80F48 / 2^48)
-	LiabilityShares   float64
+	Active          bool
+	BankPubkey      solana.PublicKey
+	AssetShares     float64 // human-readable (WrappedI80F48 / 2^48)
+	LiabilityShares float64
 }
 
 // MarginFiAccount is the subset of fields we parse from MarginAccount.
@@ -134,14 +134,14 @@ func fetchMarginFiPositions(ctx context.Context, rpcClient *rpc.Client) ([]Lendi
 		}
 		for _, bal := range parsed.Balances {
 			positions = append(positions, LendingPosition{
-				Chain:           "solana",
-				Protocol:        "marginfi",
-				Owner:           parsed.Authority.String(),
-				CollateralAsset: bal.BankPubkey.String(),
-				CollateralAmt:   bal.AssetShares,
-				DebtAsset:       bal.BankPubkey.String(),
-				DebtAmt:         bal.LiabilityShares,
-				HealthFactor:    0, // oracle integration: chunk 26
+				Chain:            "solana",
+				Protocol:         "marginfi",
+				Owner:            parsed.Authority.String(),
+				CollateralAsset:  bal.BankPubkey.String(),
+				CollateralAmt:    bal.AssetShares,
+				DebtAsset:        bal.BankPubkey.String(),
+				DebtAmt:          bal.LiabilityShares,
+				HealthFactor:     0, // oracle integration: chunk 26
 				LiquidationBonus: 0,
 			})
 		}
@@ -185,4 +185,3 @@ func decodeWrappedI80F48(b []byte) float64 {
 	}
 	return out
 }
-

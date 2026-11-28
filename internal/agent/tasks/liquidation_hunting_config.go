@@ -12,22 +12,22 @@ import (
 //
 // Units:
 //   - MinProfitUSD:          USD floor below which a candidate
-//                            liquidation is skipped even if otherwise
-//                            executable. Spec: 5-10% bonus is common,
-//                            so a $5-25 floor is realistic for devnet.
+//     liquidation is skipped even if otherwise
+//     executable. Spec: 5-10% bonus is common,
+//     so a $5-25 floor is realistic for devnet.
 //   - HealthFactorThreshold: dimensionless. A position with HF below
-//                            this value is at risk and considered for
-//                            liquidation. 1.0 is the on-chain default;
-//                            running a hair below (0.95-1.05) is the
-//                            ergonomic range.
+//     this value is at risk and considered for
+//     liquidation. 1.0 is the on-chain default;
+//     running a hair below (0.95-1.05) is the
+//     ergonomic range.
 //   - CheckIntervalSecs:     poll cadence in seconds. Spec line 312
-//                            calls out "10 seconds — fast" — the
-//                            tightest of the four tasks.
+//     calls out "10 seconds — fast" — the
+//     tightest of the four tasks.
 //   - MaxPositionSizeUSD:    cap on a single liquidation's collateral
-//                            seized, so a runaway scrape doesn't blow
-//                            the agent's wallet.
+//     seized, so a runaway scrape doesn't blow
+//     the agent's wallet.
 //   - MaxDailyLiquidations:  per-UTC-day execution cap. Resets when the
-//                            current tick crosses midnight UTC.
+//     current tick crosses midnight UTC.
 //   - MinCapitalToOperate:   floor below which RunTick is a no-op.
 type LiquidationHuntingConfig struct {
 	Chain                 string   `json:"chain"`

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/llm"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -151,7 +152,7 @@ func (q *Queries) InsertAgent(ctx context.Context, a Agent) (string, error) {
 	}
 	model := a.StrategistModel
 	if model == "" {
-		model = "claude-haiku-4-5-20251001"
+		model = llm.DefaultStrategistModel
 	}
 	interval := a.StrategistIntervalSeconds
 	if interval <= 0 {

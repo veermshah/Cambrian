@@ -24,12 +24,12 @@ import (
 // "solana" into the global registry. Mainnet network values are rejected
 // until the launch chunk flips the gate.
 type SolanaClient struct {
-	network    string
-	rpc        *rpc.Client
-	jupiter    *jupiterClient
-	yield      *yieldClient
-	masterKey  []byte // for unsealing wallets at swap time
-	mintCache  map[string]uint8
+	network   string
+	rpc       *rpc.Client
+	jupiter   *jupiterClient
+	yield     *yieldClient
+	masterKey []byte // for unsealing wallets at swap time
+	mintCache map[string]uint8
 }
 
 var _ ChainClient = (*SolanaClient)(nil)
@@ -199,7 +199,7 @@ func (s *SolanaClient) ExecuteSwap(ctx context.Context, quote *Quote, wallet *Wa
 			return nil, fmt.Errorf("solana: simulate swap: %w", err)
 		}
 		return &TxResult{
-			Success: sim != nil && sim.Value != nil && sim.Value.Err == nil,
+			Success:   sim != nil && sim.Value != nil && sim.Value.Err == nil,
 			Signature: "dry-run",
 		}, nil
 	}

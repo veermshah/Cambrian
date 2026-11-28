@@ -110,6 +110,7 @@ func run() error {
 	llm.Configure(cfg.AnthropicAPIKey, cfg.OpenAIAPIKey)
 	log.Info("swarm.boot.llm_ok",
 		zap.Bool("anthropic", cfg.AnthropicAPIKey != ""),
+		zap.String("orchestrator_model", cfg.OrchestratorModel),
 		zap.Bool("openai", cfg.OpenAIAPIKey != ""),
 	)
 
@@ -216,10 +217,11 @@ func run() error {
 	// row, runs RunEpoch, and sleeps until the next cadence. Anthropic
 	// is required because quality-check + adversarial-review +
 	// postmortem all go through LLM.Get.
-	strategistLLM, llmErr := llm.Get("claude-haiku-4-5-20251001")
+	strategistLLM, llmErr := llm.Get(cfg.OrchestratorModel)
 	if llmErr != nil {
 		log.Warn("swarm.boot.orchestrator_skipped",
-			zap.String("reason", "strategist model unavailable"),
+			zap.String("reason", "orchestrator model unavailable; set ANTHROPIC_API_KEY"),
+			zap.String("model", cfg.OrchestratorModel),
 			zap.Error(llmErr),
 		)
 	} else {

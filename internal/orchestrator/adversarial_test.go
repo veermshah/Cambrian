@@ -213,11 +213,11 @@ func TestAdversarialReview_PromptContainsCandidate(t *testing.T) {
 
 func TestNormalizeAdversarialVerdict(t *testing.T) {
 	cases := map[string]AdversarialVerdict{
-		"approve":   AdversarialApprove,
-		"REJECT":    AdversarialReject,
-		" Revise ":  AdversarialRevise,
-		"":          AdversarialRevise,
-		"maybe":     AdversarialRevise,
+		"approve":  AdversarialApprove,
+		"REJECT":   AdversarialReject,
+		" Revise ": AdversarialRevise,
+		"":         AdversarialRevise,
+		"maybe":    AdversarialRevise,
 	}
 	for in, want := range cases {
 		if got := normalizeAdversarialVerdict(in); got != want {

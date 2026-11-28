@@ -475,4 +475,3 @@ func zeroPriv(priv *ecdsa.PrivateKey) {
 	}
 	priv.D.SetInt64(0)
 }
-

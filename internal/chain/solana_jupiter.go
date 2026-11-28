@@ -34,8 +34,8 @@ const (
 )
 
 type jupiterClient struct {
-	base   string
-	http   *http.Client
+	base string
+	http *http.Client
 }
 
 func newJupiterClient(baseURL string) *jupiterClient {
@@ -106,11 +106,11 @@ func (j *jupiterClient) getQuote(ctx context.Context, inputMint, outputMint stri
 // jupiterSwapReq is the body of POST /swap. routeRaw is the full quote
 // response we kept around in jupiterClient.getQuote.
 type jupiterSwapReq struct {
-	UserPublicKey         string          `json:"userPublicKey"`
-	WrapAndUnwrapSol      bool            `json:"wrapAndUnwrapSol"`
-	UseSharedAccounts     bool            `json:"useSharedAccounts"`
-	DynamicComputeUnitLimit bool          `json:"dynamicComputeUnitLimit"`
-	QuoteResponse         json.RawMessage `json:"quoteResponse"`
+	UserPublicKey           string          `json:"userPublicKey"`
+	WrapAndUnwrapSol        bool            `json:"wrapAndUnwrapSol"`
+	UseSharedAccounts       bool            `json:"useSharedAccounts"`
+	DynamicComputeUnitLimit bool            `json:"dynamicComputeUnitLimit"`
+	QuoteResponse           json.RawMessage `json:"quoteResponse"`
 }
 
 type jupiterSwapResp struct {

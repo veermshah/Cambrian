@@ -112,9 +112,9 @@ func (l *LiquidationHunting) RunTick(ctx context.Context) ([]Trade, error) {
 	wallet := l.deps.Wallets[l.cfg.Chain]
 
 	var (
-		out      []Trade
-		atRisk   []chain.LendingPosition
-		lastErr  error
+		out     []Trade
+		atRisk  []chain.LendingPosition
+		lastErr error
 	)
 
 	for _, proto := range l.cfg.Protocols {

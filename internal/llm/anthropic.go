@@ -1,44 +1,50 @@
 package llm
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"time"
+	"strings"
+
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
-// Anthropic Messages API (https://docs.anthropic.com/en/api/messages).
-// Single-shot Complete only — streaming is out of scope per the prompt
-// pack (the strategist consumes whole responses, not deltas).
+// AnthropicClient implements LLMClient on the official Anthropic Go SDK.
 //
-// Auth header is `x-api-key`, plus `anthropic-version: 2023-06-01`.
-// Rate-table model IDs are listed in rates.go.
-
-const (
-	anthropicDefaultBaseURL = "https://api.anthropic.com/v1"
-	anthropicVersion        = "2023-06-01"
-	llmHTTPTimeout          = 60 * time.Second
-)
-
-// AnthropicClient implements LLMClient against the Messages API.
-// Construct via NewAnthropicClient; the registry in registry.go is the
-// usual call site.
+// Choices made for an agent swarm that pays for its own thinking:
+//
+//   - The system prompt (the agent's strategist prompt, or an
+//     orchestrator role prompt) is marked for prompt caching. Each agent
+//     calls with the same system prompt every strategist window, so
+//     repeat calls read it from cache at a fraction of the price.
+//   - Claude 5.5 models think adaptively and cannot have thinking turned
+//     off; effort is the cost dial. Calls default to "low" effort
+//     (LLM_EFFORT overrides); callers can raise it with WithEffort.
+//   - Opus 5.5 and Sonnet 5.5 requests opt into server-side refusal
+//     fallbacks, so a policy decline is re-served by another model inside
+//     the same call instead of stalling an agent.
+//   - Every call goes through the package spend guard (spend.go), so a
+//     runaway swarm cannot spend more than LLM_SPEND_CAP_USD.
 type AnthropicClient struct {
-	http    *http.Client
-	baseURL string
+	client  anthropic.Client
 	apiKey  string
+	baseURL string
 	model   string
+	effort  string
 }
 
 var _ LLMClient = (*AnthropicClient)(nil)
 
-// NewAnthropicClient binds an API key + model to a fresh HTTP client.
-// Returns an error if the model is not in the rate table — we fail
-// fast rather than silently emitting CostUSD=0.
+// thinkingFloorTokens is the minimum max_tokens sent to models that
+// always think: thinking tokens count against max_tokens, so a small cap
+// meant for the visible JSON answer would cut the response off. Billing
+// is by tokens actually used, so a higher cap costs nothing extra.
+const thinkingFloorTokens = 4096
+
+// NewAnthropicClient binds an API key + model. Returns an error if the
+// model is not in the rate table: we fail fast rather than silently
+// emitting CostUSD=0.
 func NewAnthropicClient(apiKey, model string) (*AnthropicClient, error) {
 	if apiKey == "" {
 		return nil, errors.New("llm/anthropic: api key required")
@@ -46,105 +52,132 @@ func NewAnthropicClient(apiKey, model string) (*AnthropicClient, error) {
 	if _, ok := modelRates[model]; !ok {
 		return nil, fmt.Errorf("llm/anthropic: unknown model %q (no rate)", model)
 	}
-	return &AnthropicClient{
-		http:    &http.Client{Timeout: llmHTTPTimeout},
-		baseURL: anthropicDefaultBaseURL,
-		apiKey:  apiKey,
-		model:   model,
-	}, nil
+	c := &AnthropicClient{apiKey: apiKey, model: model}
+	if supportsEffort(model) {
+		c.effort = defaultEffort()
+	}
+	c.rebuild()
+	return c, nil
+}
+
+func (c *AnthropicClient) rebuild() {
+	opts := []option.RequestOption{option.WithAPIKey(c.apiKey), option.WithMaxRetries(2)}
+	if c.baseURL != "" {
+		opts = append(opts, option.WithBaseURL(c.baseURL))
+	}
+	c.client = anthropic.NewClient(opts...)
 }
 
 // WithBaseURL overrides the API endpoint. Tests use it to point at
 // httptest.Server; production code should not call it.
 func (c *AnthropicClient) WithBaseURL(url string) *AnthropicClient {
 	c.baseURL = url
+	c.rebuild()
 	return c
 }
 
-type anthropicMsgRequest struct {
-	Model     string             `json:"model"`
-	MaxTokens int                `json:"max_tokens"`
-	System    string             `json:"system,omitempty"`
-	Messages  []anthropicMessage `json:"messages"`
+// WithEffort sets the effort level ("low", "medium", "high", "xhigh",
+// "max") for models that support it. Ignored for older models.
+func (c *AnthropicClient) WithEffort(effort string) *AnthropicClient {
+	if supportsEffort(c.model) {
+		c.effort = effort
+	}
+	return c
 }
 
-type anthropicMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+// supportsEffort reports whether the model takes output_config.effort.
+// The Claude 5.5 family does; the older models in the rate table are
+// kept so genomes seeded before the upgrade still resolve.
+func supportsEffort(model string) bool {
+	return strings.HasPrefix(model, "claude-") && strings.HasSuffix(model, "-5-5")
 }
 
-type anthropicMsgResponse struct {
-	Content []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
-	Model string `json:"model"`
-	Usage struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
-	} `json:"usage"`
-	Type  string `json:"type"`
-	Error struct {
-		Type    string `json:"type"`
-		Message string `json:"message"`
-	} `json:"error"`
+// alwaysThinks reports whether the model thinks on every request.
+func alwaysThinks(model string) bool { return supportsEffort(model) }
+
+// supportsFallbacks reports whether the model accepts server-side
+// refusal fallbacks.
+func supportsFallbacks(model string) bool {
+	return model == "claude-opus-5-5" || model == "claude-sonnet-5-5"
 }
 
 func (c *AnthropicClient) Complete(ctx context.Context, system, user string, maxTokens int) (*LLMResponse, error) {
 	if maxTokens <= 0 {
 		return nil, errors.New("llm/anthropic: maxTokens must be > 0")
 	}
-	body, err := json.Marshal(anthropicMsgRequest{
-		Model:     c.model,
-		MaxTokens: maxTokens,
-		System:    system,
-		Messages:  []anthropicMessage{{Role: "user", Content: user}},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("llm/anthropic: marshal: %w", err)
+	if err := spendGuard.check(); err != nil {
+		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/messages", bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("llm/anthropic: build request: %w", err)
+	if alwaysThinks(c.model) && maxTokens < thinkingFloorTokens {
+		maxTokens = thinkingFloorTokens
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("x-api-key", c.apiKey)
-	req.Header.Set("anthropic-version", anthropicVersion)
 
-	resp, err := c.http.Do(req)
+	params := anthropic.BetaMessageNewParams{
+		Model:     anthropic.Model(c.model),
+		MaxTokens: int64(maxTokens),
+		Messages: []anthropic.BetaMessageParam{
+			anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(user)),
+		},
+	}
+	if system != "" {
+		params.System = []anthropic.BetaTextBlockParam{{
+			Text:         system,
+			CacheControl: anthropic.NewBetaCacheControlEphemeralParam(),
+		}}
+	}
+	if c.effort != "" {
+		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffort(c.effort)}
+	}
+	if supportsFallbacks(c.model) {
+		params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
+		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
+	}
+
+	resp, err := c.client.Beta.Messages.New(ctx, params)
 	if err != nil {
-		return nil, fmt.Errorf("llm/anthropic: do: %w", err)
+		var apiErr *anthropic.Error
+		if errors.As(err, &apiErr) {
+			return nil, fmt.Errorf("llm/anthropic: status %d: %s", apiErr.StatusCode, truncateForLog(apiErr.Error(), 256))
+		}
+		return nil, fmt.Errorf("llm/anthropic: %w", err)
 	}
-	defer resp.Body.Close()
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("llm/anthropic: read: %w", err)
+
+	usage := Usage{
+		InputTokens:      int(resp.Usage.InputTokens),
+		OutputTokens:     int(resp.Usage.OutputTokens),
+		CacheWriteTokens: int(resp.Usage.CacheCreationInputTokens),
+		CacheReadTokens:  int(resp.Usage.CacheReadInputTokens),
 	}
-	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("llm/anthropic: status %d: %s", resp.StatusCode, truncateForLog(string(respBody), 256))
+	// A fallback may have served the request on another model; bill at
+	// the rate of the model that actually answered when we know it.
+	servedBy := string(resp.Model)
+	if _, ok := modelRates[servedBy]; !ok {
+		servedBy = c.model
 	}
-	var parsed anthropicMsgResponse
-	if err := json.Unmarshal(respBody, &parsed); err != nil {
-		return nil, fmt.Errorf("llm/anthropic: decode: %w", err)
+	cost := computeUsageCost(servedBy, usage)
+	spendGuard.add(cost)
+
+	if resp.StopReason == anthropic.BetaStopReasonRefusal {
+		return nil, fmt.Errorf("llm/anthropic: model declined the request (%s)", resp.StopDetails.Category)
 	}
-	if parsed.Type == "error" || parsed.Error.Message != "" {
-		return nil, fmt.Errorf("llm/anthropic: api error: %s", parsed.Error.Message)
-	}
-	// Concatenate text blocks; the Messages API returns multiple content
-	// parts when the model emits tool-use deltas, but for plain Complete
-	// we only ever see "text" blocks.
-	var content string
-	for _, part := range parsed.Content {
-		if part.Type == "text" {
-			content += part.Text
+
+	var content strings.Builder
+	for _, block := range resp.Content {
+		if t, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
+			content.WriteString(t.Text)
 		}
 	}
+	if resp.StopReason == anthropic.BetaStopReasonMaxTokens && content.Len() == 0 {
+		return nil, fmt.Errorf("llm/anthropic: hit max_tokens=%d before any text", maxTokens)
+	}
+
 	return &LLMResponse{
-		Content:      content,
-		InputTokens:  parsed.Usage.InputTokens,
-		OutputTokens: parsed.Usage.OutputTokens,
-		CostUSD:      computeCost(c.model, parsed.Usage.InputTokens, parsed.Usage.OutputTokens),
+		Content: content.String(),
+		// InputTokens counts every input token, cached or not, so token
+		// accounting keeps one meaning across providers.
+		InputTokens:  usage.InputTokens + usage.CacheWriteTokens + usage.CacheReadTokens,
+		OutputTokens: usage.OutputTokens,
+		CostUSD:      cost,
 		Model:        c.model,
 	}, nil
 }

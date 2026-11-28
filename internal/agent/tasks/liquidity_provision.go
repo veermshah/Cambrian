@@ -313,11 +313,11 @@ func (l *LiquidityProvision) closePosition(now time.Time, reason string) []Trade
 		IsPaperTrade: true,
 		ExecutedAt:   now,
 		Metadata: map[string]interface{}{
-			"reason":       reason,
-			"il_fraction":  il,
-			"fees_earned":  pos.FeesEarned,
-			"entry_price":  pos.EntryPrice,
-			"exit_price":   l.lastPrice,
+			"reason":      reason,
+			"il_fraction": il,
+			"fees_earned": pos.FeesEarned,
+			"entry_price": pos.EntryPrice,
+			"exit_price":  l.lastPrice,
 		},
 	}}
 }
@@ -327,7 +327,7 @@ func (l *LiquidityProvision) closePosition(now time.Time, reason string) []Trade
 // are unchanged, negative as drift grows in either direction. Monotonic
 // in |log(price_ratio)|.
 //
-//   IL(r) = 2 * sqrt(r) / (1 + r) - 1
+//	IL(r) = 2 * sqrt(r) / (1 + r) - 1
 //
 // (See Uniswap's "Impermanent Loss in Uniswap" note.) For
 // concentrated-liquidity positions outside the band, the loss

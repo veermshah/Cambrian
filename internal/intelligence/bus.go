@@ -57,11 +57,11 @@ type Signal struct {
 
 // Channel constants — spec lines 374-380.
 const (
-	ChannelSignalsPrefix     = "intel:signals:"      // intel:signals:{chain}:{sentiment}
-	ChannelStrategiesPrefix  = "intel:strategies:"   // intel:strategies:{task_type}
-	ChannelWarnings          = "intel:warnings"
+	ChannelSignalsPrefix      = "intel:signals:"    // intel:signals:{chain}:{sentiment}
+	ChannelStrategiesPrefix   = "intel:strategies:" // intel:strategies:{task_type}
+	ChannelWarnings           = "intel:warnings"
 	ChannelLiquidationsPrefix = "intel:liquidations:" // intel:liquidations:{chain}
-	ChannelYieldsPrefix      = "intel:yields:"       // intel:yields:{chain}
+	ChannelYieldsPrefix       = "intel:yields:"       // intel:yields:{chain}
 )
 
 // SignalsChannel returns the canonical signals channel for a given

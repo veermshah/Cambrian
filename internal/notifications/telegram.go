@@ -38,8 +38,8 @@ type TelegramConfig struct {
 	Channels []string
 
 	// Throttle config. Zero values trigger production defaults.
-	HourlyCap         int
-	Cooldown          time.Duration
+	HourlyCap int
+	Cooldown  time.Duration
 
 	// DigestHour is the UTC hour (0-23) the daily digest fires. Spec
 	// default 09:00 user-TZ — the wiring layer picks the TZ; this

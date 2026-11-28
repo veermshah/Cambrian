@@ -10,18 +10,18 @@ import "time"
 // Paraswap on Base) what a given input token would buy. RouteRaw carries the
 // implementation-specific data needed to execute the same quote later.
 type Quote struct {
-	Chain         string    `json:"chain"`
-	DEX           string    `json:"dex"`
-	TokenIn       string    `json:"token_in"`
-	TokenOut      string    `json:"token_out"`
-	AmountIn      float64   `json:"amount_in"`
-	AmountOut     float64   `json:"amount_out"`
-	Price         float64   `json:"price"`
-	PriceImpact   float64   `json:"price_impact"`
-	FeeAmount     float64   `json:"fee_amount"`
-	SlippageBps   int       `json:"slippage_bps"`
-	GeneratedAt   time.Time `json:"generated_at"`
-	RouteRaw      []byte    `json:"-"`
+	Chain       string    `json:"chain"`
+	DEX         string    `json:"dex"`
+	TokenIn     string    `json:"token_in"`
+	TokenOut    string    `json:"token_out"`
+	AmountIn    float64   `json:"amount_in"`
+	AmountOut   float64   `json:"amount_out"`
+	Price       float64   `json:"price"`
+	PriceImpact float64   `json:"price_impact"`
+	FeeAmount   float64   `json:"fee_amount"`
+	SlippageBps int       `json:"slippage_bps"`
+	GeneratedAt time.Time `json:"generated_at"`
+	RouteRaw    []byte    `json:"-"`
 }
 
 // Trade is a record of an executed swap, stored on agents' ledgers and used
@@ -29,30 +29,30 @@ type Quote struct {
 // implementation translates ExecuteSwap into chain-specific transaction
 // machinery and reports back via Trade.
 type Trade struct {
-	Chain         string    `json:"chain"`
-	DEX           string    `json:"dex"`
-	TokenPair     string    `json:"token_pair"`
-	AmountIn      float64   `json:"amount_in"`
-	AmountOut     float64   `json:"amount_out"`
-	FeePaid       float64   `json:"fee_paid"`
-	PnL           float64   `json:"pnl"`
-	TxSignature   string    `json:"tx_signature"`
-	IsPaper       bool      `json:"is_paper"`
-	ExecutedAt    time.Time `json:"executed_at"`
+	Chain       string    `json:"chain"`
+	DEX         string    `json:"dex"`
+	TokenPair   string    `json:"token_pair"`
+	AmountIn    float64   `json:"amount_in"`
+	AmountOut   float64   `json:"amount_out"`
+	FeePaid     float64   `json:"fee_paid"`
+	PnL         float64   `json:"pnl"`
+	TxSignature string    `json:"tx_signature"`
+	IsPaper     bool      `json:"is_paper"`
+	ExecutedAt  time.Time `json:"executed_at"`
 }
 
 // LendingPosition describes a borrow / collateral position on a money market
 // (Kamino on Solana, Aave / Compound on Base) — shape-compatible with what
 // the LiquidationHunting task (chunk 26) expects to see.
 type LendingPosition struct {
-	Chain          string  `json:"chain"`
-	Protocol       string  `json:"protocol"`
-	Owner          string  `json:"owner"`
-	CollateralAsset string `json:"collateral_asset"`
-	CollateralAmt  float64 `json:"collateral_amount"`
-	DebtAsset      string  `json:"debt_asset"`
-	DebtAmt        float64 `json:"debt_amount"`
-	HealthFactor   float64 `json:"health_factor"`
+	Chain            string  `json:"chain"`
+	Protocol         string  `json:"protocol"`
+	Owner            string  `json:"owner"`
+	CollateralAsset  string  `json:"collateral_asset"`
+	CollateralAmt    float64 `json:"collateral_amount"`
+	DebtAsset        string  `json:"debt_asset"`
+	DebtAmt          float64 `json:"debt_amount"`
+	HealthFactor     float64 `json:"health_factor"`
 	LiquidationBonus float64 `json:"liquidation_bonus_bps"`
 }
 
@@ -60,11 +60,11 @@ type LendingPosition struct {
 // CrossChainYield task (chunk 11) consumes when picking where to park
 // idle capital.
 type YieldRate struct {
-	Chain    string  `json:"chain"`
-	Protocol string  `json:"protocol"`
-	Asset    string  `json:"asset"`
-	APY      float64 `json:"apy"`
-	TVL      float64 `json:"tvl_usd"`
+	Chain     string    `json:"chain"`
+	Protocol  string    `json:"protocol"`
+	Asset     string    `json:"asset"`
+	APY       float64   `json:"apy"`
+	TVL       float64   `json:"tvl_usd"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -94,9 +94,9 @@ type SimResult struct {
 // security package (chunk 17 implements decryption). Address is the public
 // chain identity (Ed25519 pubkey for Solana, secp256k1 address for Base).
 type Wallet struct {
-	Chain         string `json:"chain"`
-	Address       string `json:"address"`
-	KeyEncrypted  []byte `json:"-"`
+	Chain        string `json:"chain"`
+	Address      string `json:"address"`
+	KeyEncrypted []byte `json:"-"`
 }
 
 // Transaction is the chain-agnostic envelope around a serialized

@@ -73,10 +73,10 @@ func (y *yieldClient) fetch(ctx context.Context, protocols []string) ([]YieldRat
 
 type marginFiBankResp struct {
 	Banks []struct {
-		Address     string  `json:"address"`
-		MintSymbol  string  `json:"mintSymbol"`
-		LendingAPY  float64 `json:"lendingApy"`
-		BorrowAPY   float64 `json:"borrowApy"`
+		Address       string  `json:"address"`
+		MintSymbol    string  `json:"mintSymbol"`
+		LendingAPY    float64 `json:"lendingApy"`
+		BorrowAPY     float64 `json:"borrowApy"`
 		TotalDeposits float64 `json:"totalDeposits"`
 	} `json:"banks"`
 }
@@ -111,8 +111,8 @@ func (y *yieldClient) fetchMarginFi(ctx context.Context) ([]YieldRate, error) {
 type kaminoMarketResp struct {
 	Markets []struct {
 		Reserves []struct {
-			Symbol     string  `json:"symbol"`
-			SupplyAPY  float64 `json:"supplyApy"`
+			Symbol      string  `json:"symbol"`
+			SupplyAPY   float64 `json:"supplyApy"`
 			TotalSupply float64 `json:"totalSupplyUsd"`
 		} `json:"reserves"`
 	} `json:"markets"`

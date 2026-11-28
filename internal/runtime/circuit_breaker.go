@@ -13,9 +13,9 @@ type BreakerReason string
 
 const (
 	BreakerReasonNone           BreakerReason = ""
-	BreakerReasonMarketCrash    BreakerReason = "market_crash"      // SOL or ETH 15%+ in 1h
-	BreakerReasonMassStopOut    BreakerReason = "mass_stop_out"     // 50%+ funded nodes hit stops in same epoch
-	BreakerReasonRPCErrorBurst  BreakerReason = "rpc_error_burst"   // RPC error rate ≥ 30% over 5min
+	BreakerReasonMarketCrash    BreakerReason = "market_crash"    // SOL or ETH 15%+ in 1h
+	BreakerReasonMassStopOut    BreakerReason = "mass_stop_out"   // 50%+ funded nodes hit stops in same epoch
+	BreakerReasonRPCErrorBurst  BreakerReason = "rpc_error_burst" // RPC error rate ≥ 30% over 5min
 	BreakerReasonManualOverride BreakerReason = "manual_override"
 )
 
@@ -153,12 +153,12 @@ type MarketSnapshot struct {
 // whether the mass-stop-out trigger fires. Used by the root
 // orchestrator after settling each epoch.
 type EpochOutcome struct {
-	FundedNodes       int
-	NodesHitStopLoss  int
-	RPCRequests       int
-	RPCErrors         int
-	WindowDuration    time.Duration
-	MarketSnapshots   []MarketSnapshot
+	FundedNodes      int
+	NodesHitStopLoss int
+	RPCRequests      int
+	RPCErrors        int
+	WindowDuration   time.Duration
+	MarketSnapshots  []MarketSnapshot
 }
 
 // Defaults from spec line 525-527.

@@ -23,6 +23,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/llm"
 	"log"
 	"os"
 	"time"
@@ -109,7 +110,7 @@ func ensureTreasury(ctx context.Context, q *db.Queries, masterKey []byte, name, 
 		// orchestrator never schedule the root treasury for execution.
 		TaskType:                  "cross_chain_yield",
 		StrategistPrompt:          "root treasury — not a strategist",
-		StrategistModel:           "claude-haiku-4-5-20251001",
+		StrategistModel:           llm.DefaultStrategistModel,
 		StrategistIntervalSeconds: 14400,
 		NodeClass:                 "funded",
 	}

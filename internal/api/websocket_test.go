@@ -18,11 +18,11 @@ func newWSServer(t *testing.T, auth bool) (*httptest.Server, *Server) {
 	t.Helper()
 	store := seedStore(t)
 	srv, err := NewServer(ServerConfig{
-		Store:            store,
-		APIKey:           "test-key",
-		AuthRequired:     auth,
-		WebSocketEnabled: true,
-		Subscribe:        nil, // we'll publish via PublishForTest instead of Redis
+		Store:             store,
+		APIKey:            "test-key",
+		AuthRequired:      auth,
+		WebSocketEnabled:  true,
+		Subscribe:         nil, // we'll publish via PublishForTest instead of Redis
 		HeartbeatInterval: 100 * time.Millisecond,
 	})
 	if err != nil {
