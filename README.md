@@ -14,7 +14,7 @@ bull/bear review, and a backtest before they get capital.
 The system targets **devnet / testnet only** (Solana devnet, Base Sepolia).
 Mainnet is gated behind the validation suite described below.
 
-**Watch a run:** the showcase site in [`site/`](site/) replays recorded runs:
+**Watch a run at [cambrian-phi.vercel.app](https://cambrian-phi.vercel.app).** The showcase site in [`site/`](site/) replays recorded runs:
 the family tree growing and dying back, the leaderboard, each agent's
 strategist reasoning, every offspring proposal with its review and
 backtest, and the sealed holdout at the end. It is a static Next.js export
