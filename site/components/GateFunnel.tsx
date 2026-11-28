@@ -6,8 +6,8 @@ export const GATES: { key: NonNullable<OffspringProposal["rejected_at"]>; label:
   { key: "novelty", label: "Novelty", what: "Not a near copy of a living agent", llm: false },
   { key: "quality", label: "Quality check", what: "An LLM reads the genome for coherence", llm: true },
   { key: "adversarial", label: "Bull and bear review", what: "Two LLM advocates argue, a third decides", llm: true },
-  { key: "backtest", label: "Backtest", what: "Replayed on recent market data", llm: false },
-  { key: "significance", label: "Significance", what: "Beats the parent by more than noise", llm: false },
+  { key: "backtest", label: "Backtest", what: "Must not lose money on recent market data", llm: false },
+  { key: "significance", label: "Significance", what: "Not clearly worse than its parent (z above -1)", llm: false },
 ];
 
 export function GateFunnel({ bundle, base }: { bundle: RunBundle; base: string }) {

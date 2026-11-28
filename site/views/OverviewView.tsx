@@ -119,8 +119,8 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
           <li>
             <h3>Gate</h3>
             <p>
-              Offspring must be novel, pass an LLM quality check, survive a bull and bear debate, beat its parent in a
-              backtest, and clear a significance bar.
+              Offspring must be novel, pass an LLM quality check, survive a bull and bear debate, stay profitable in a backtest, and not
+              do clearly worse than its parent.
             </p>
           </li>
           <li>
