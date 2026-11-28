@@ -70,7 +70,7 @@ func (r *Runner) reproduce(ctx context.Context, e int) []string {
 		}
 		pr := ProposalRecord{
 			ID: p.ProposalID, Epoch: e, ParentID: p.ParentID, Method: method,
-			Verdict: "rejected", Rationale: p.Rationale,
+			Verdict: "rejected", Rationale: r.proposalSentence(parent, second, method),
 		}
 		if second != nil {
 			pr.SecondParentID = strPtr(second.rec.ID)
@@ -409,7 +409,7 @@ func (r *Runner) holdout(ctx context.Context) error {
 	}
 	for _, a := range r.agents {
 		if a.rec.Origin == "seed" {
-			seeds = append(seeds, seedGenome(seedFor(r.cfg.Seeds, a.rec.Name)))
+			seeds = append(seeds, seedGenome(seedFor(r.cfg.Seeds, a.genome.Name)))
 			seedIDs = append(seedIDs, a.rec.ID)
 		}
 	}
@@ -618,4 +618,19 @@ func parseSignal(raw string) (string, error) {
 		return v.ActionSignal, nil
 	}
 	return "continue", nil
+}
+
+// proposalSentence explains a proposal in a sentence for the site.
+func (r *Runner) proposalSentence(parent, second *simAgent, method string) string {
+	if parent == nil {
+		return method
+	}
+	net := parent.balance - parent.capital
+	kids := len(parent.rec.Children)
+	if second != nil {
+		return fmt.Sprintf("Crossover of %s (net %s, %d children) with %s, the elite of another niche, so the child can combine modules from both.",
+			parent.rec.Name, usd(net), kids, second.rec.Name)
+	}
+	return fmt.Sprintf("Mutation of %s, picked by clade sampling: it is at %s net with %d children so far, and its lineage record is %d winning and %d losing epochs.",
+		parent.rec.Name, usd(net), kids, parent.rec.CladeWins, parent.rec.CladeLosses)
 }

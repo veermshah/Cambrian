@@ -106,22 +106,23 @@ func (c *Config) defaults() {
 
 // Runner executes one run.
 type Runner struct {
-	cfg      Config
-	rng      *rand.Rand
-	market   *Market
-	chains   map[string]*SimChain
-	clients  map[string]chain.ChainClient
-	now      time.Time
-	agents   []*simAgent
-	byID     map[string]*simAgent
-	bundle   *Bundle
-	treasury float64
-	lessons  []string
-	orchLLM  llm.LLMClient
-	llmCalls int
-	llmSpend float64
-	nextID   int
-	evoTicks int // ticks used for evolution; holdout follows
+	cfg       Config
+	rng       *rand.Rand
+	market    *Market
+	chains    map[string]*SimChain
+	clients   map[string]chain.ChainClient
+	now       time.Time
+	agents    []*simAgent
+	byID      map[string]*simAgent
+	usedNames map[string]bool
+	bundle    *Bundle
+	treasury  float64
+	lessons   []string
+	orchLLM   llm.LLMClient
+	llmCalls  int
+	llmSpend  float64
+	nextID    int
+	evoTicks  int // ticks used for evolution; holdout follows
 }
 
 // NewRunner prepares a run. For BrainClaude the llm registry must
@@ -129,9 +130,10 @@ type Runner struct {
 func NewRunner(cfg Config) (*Runner, error) {
 	cfg.defaults()
 	r := &Runner{
-		cfg:  cfg,
-		rng:  rand.New(rand.NewPCG(cfg.Seed, cfg.Seed^0xa5a5a5a5)),
-		byID: map[string]*simAgent{},
+		cfg:       cfg,
+		rng:       rand.New(rand.NewPCG(cfg.Seed, cfg.Seed^0xa5a5a5a5)),
+		byID:      map[string]*simAgent{},
+		usedNames: map[string]bool{},
 	}
 	days := int(math.Ceil(float64(cfg.Epochs)*cfg.EpochHours/24)) + cfg.HoldoutDays
 	r.market = GenerateMarket(MarketConfig{Seed: cfg.Seed, Start: cfg.Start, Days: days})
@@ -233,14 +235,19 @@ func (r *Runner) spawn(g agent.AgentGenome, origin string, parent, second *simAg
 		balance:     capital,
 		peakBalance: capital,
 	}
+	a.genus = len(r.agents) // seeds found a genus each, in order
+	if parent != nil {
+		a.genus = parent.genus
+	}
+	display := binomial(a.genus, r.cfg.Seed, id, r.usedNames)
 	a.strat = &agent.Strategist{
-		AgentID: id, AgentName: g.Name, Genome: g, LLM: brain, Task: task,
+		AgentID: id, AgentName: display, Genome: g, LLM: brain, Task: task,
 		Store: store, MaxOutputTokens: 1024,
 	}
 	a.lastEquity = taskEquity(context.Background(), task, 0)
 	a.nextStrategist = r.now.Add(time.Duration(30+r.rng.IntN(240)) * time.Minute)
 	rec := &AgentRecord{
-		ID: id, Name: g.Name, Origin: origin, Generation: g.Generation,
+		ID: id, Name: display, Origin: origin, Generation: g.Generation,
 		BirthEpoch: epoch, Status: "active",
 		TaskType: g.TaskType, Chain: g.Chain, Model: g.StrategistModel,
 		Niche:      g.TaskType + "|" + g.Chain + "|" + g.StrategistModel,
@@ -599,36 +606,46 @@ func (r *Runner) kill(ctx context.Context, e int, a *simAgent, reason string) {
 		LifetimeNetProfitUSD: a.balance - a.capital, LifetimeLLMCostUSD: a.rec.LLMCostUSD,
 		EpochsLived: e - a.rec.BirthEpoch + 1, LastStrategistNote: last,
 	}
-	category, text := r.postmortem(ctx, in)
+	category, text, lesson := r.postmortem(ctx, in)
 	a.rec.Obituary = strPtr(text)
-	r.lessons = append(r.lessons, text)
-	r.bundle.Lessons = append(r.bundle.Lessons, Lesson{Epoch: e, AgentID: a.rec.ID, Category: category, Text: text})
+	r.lessons = append(r.lessons, lesson)
+	r.bundle.Lessons = append(r.bundle.Lessons, Lesson{Epoch: e, AgentID: a.rec.ID, Category: category, Text: lesson})
 	r.event(e, "death", &a.rec.ID, fmt.Sprintf("%s died (%s) after %d epochs, net %s", a.rec.Name, humanReason(reason), in.EpochsLived, usd(in.LifetimeNetProfitUSD)))
 }
 
 // postmortem asks the orchestrator model for a diagnosis, or writes a
 // rule-based one offline.
-func (r *Runner) postmortem(ctx context.Context, in orchestrator.PostmortemInput) (string, string) {
+// postmortem returns the failure category, an obituary and the one-line
+// lesson descendants inherit.
+func (r *Runner) postmortem(ctx context.Context, in orchestrator.PostmortemInput) (category, obituary, lesson string) {
 	if r.orchLLM != nil {
 		res, err := orchestrator.GeneratePostmortem(ctx, r.orchLLM, in, 1024)
 		if err == nil {
 			r.llmCalls++
 			r.llmSpend += res.CostUSD
-			text := strings.TrimSpace(res.Summary + " " + res.Diagnosis)
-			return string(res.Category), text
+			return string(res.Category), strings.TrimSpace(res.Summary), strings.TrimSpace(res.Diagnosis)
 		}
 	}
-	cat := "unrecoverable_loss"
+	category = "unrecoverable_loss"
 	switch in.KillReason {
 	case "consecutive_losing_epochs":
-		cat = "regime_mismatch"
+		category = "regime_mismatch"
 	case "operating_debt_exceeded":
-		cat = "cost_breach"
+		category = "cost_breach"
 	}
-	text := fmt.Sprintf("[offline] %s on %s (%s) died of %s after %d epochs with net %s and %s of LLM spend.",
-		strings.ReplaceAll(in.TaskType, "_", " "), in.Chain, shortModel(in.Model), humanReason(in.KillReason),
+	task := strings.ReplaceAll(in.TaskType, "_", " ")
+	obituary = fmt.Sprintf("[offline] %s, a generation %d %s agent on %s (%s), died of %s after %d epochs with net %s and %s of LLM spend.",
+		in.Name, in.Generation, task, in.Chain, shortModel(in.Model), humanReason(in.KillReason),
 		in.EpochsLived, usd(in.LifetimeNetProfitUSD), usd(in.LifetimeLLMCostUSD))
-	return cat, text
+	switch category {
+	case "regime_mismatch":
+		lesson = fmt.Sprintf("[offline] A %s strategy on %s that keeps losing as the regime turns should cut size early rather than wait for its old market to return.", task, in.Chain)
+	case "cost_breach":
+		lesson = fmt.Sprintf("[offline] A %s agent on %s must earn more than its own thinking costs; slow the strategist or use a smaller model before costs outrun P&L.", task, in.Chain)
+	default:
+		lesson = fmt.Sprintf("[offline] A %s agent on %s needs a hard drawdown stop; it gave back %s before the swarm killed it.", task, in.Chain, usd(-in.LifetimeNetProfitUSD))
+	}
+	return category, obituary, lesson
 }
 
 func (r *Runner) event(epoch int, typ string, id *string, text string) {

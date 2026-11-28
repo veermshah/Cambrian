@@ -1,0 +1,20 @@
+{
+  "runs": [
+    {
+      "id": "sim-7-offline",
+      "title": "Seed 7: thirty days, offline brain",
+      "file": "sim-7-offline.json",
+      "created_at": "2026-11-28T22:53:33.842Z",
+      "mode": "simulation",
+      "brain": "offline"
+    },
+    {
+      "id": "sample",
+      "title": "Sample data (layout preview)",
+      "file": "sample.json",
+      "created_at": "2026-11-28T12:00:00Z",
+      "mode": "simulation",
+      "brain": "offline"
+    }
+  ]
+}

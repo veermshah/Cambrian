@@ -31,6 +31,8 @@ type simAgent struct {
 	strat  *agent.Strategist
 	store  *decisionStore
 
+	genus int // index into genera, inherited from the first parent
+
 	nextStrategist time.Time
 	status         string // active | paused | dead
 	verdict        string
