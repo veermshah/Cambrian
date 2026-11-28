@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/veermshah/cambrian/internal/agent/tasks"
 	"github.com/veermshah/cambrian/internal/llm"
 	"os"
 	"path/filepath"
@@ -144,7 +145,7 @@ func TestSeedSpec_ToAgentRowAppliesDefaults(t *testing.T) {
 	if row.StrategistPrompt == "" {
 		t.Error("default prompt empty")
 	}
-	if string(row.StrategyConfig) != `{}` {
+	if string(row.StrategyConfig) != string(tasks.DefaultConfigJSON("momentum", "solana")) {
 		t.Errorf("default config = %q", row.StrategyConfig)
 	}
 	if row.CapitalAllocated != 50 {

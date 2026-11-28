@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/agent/tasks"
 	"github.com/veermshah/cambrian/internal/llm"
 	"log"
 	"os"
@@ -224,7 +225,7 @@ func (s SeedSpec) ToAgentRow(wallet *chain.Wallet) db.Agent {
 		WalletAddress:             wallet.Address,
 		WalletKeyEncrypted:        wallet.KeyEncrypted,
 		TaskType:                  s.TaskType,
-		StrategyConfig:            defaultStrategyConfigJSON(s.TaskType),
+		StrategyConfig:            defaultStrategyConfigJSON(s.TaskType, s.Chain),
 		StrategistPrompt:          prompt,
 		StrategistModel:           model,
 		StrategistIntervalSeconds: interval,
@@ -248,8 +249,8 @@ func newWallet(chainName string, masterKey []byte) (*chain.Wallet, error) {
 // back to their own defaults (see momentum_config.go, liquidation_hunting_config.go,
 // etc.), so {} is a safe seed for every task. Specifying genome
 // overrides per-spec in the YAML is a future extension.
-func defaultStrategyConfigJSON(_ string) json.RawMessage {
-	return json.RawMessage(`{}`)
+func defaultStrategyConfigJSON(taskType, chainName string) json.RawMessage {
+	return tasks.DefaultConfigJSON(taskType, chainName)
 }
 
 // defaultPromptFor returns a starting strategist prompt for the task
