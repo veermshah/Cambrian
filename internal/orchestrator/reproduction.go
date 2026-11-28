@@ -43,7 +43,21 @@ type ReproductionConfig struct {
 	FitnessTemperatureUSD float64
 	// NoveltyWeight scales the rare-niche bonus. Default 0.5.
 	NoveltyWeight float64
+	// Selector picks the lineage term of the parent weight:
+	//   "clade" (default): Thompson sample from the clade's Beta
+	//     posterior over profitable vs losing epochs (Huxley-Gödel
+	//     Machine, arXiv 2510.21614). Agents whose descendants keep
+	//     winning get bred more.
+	//   "dgm": the Darwin Gödel Machine stepping-stone term
+	//     1/(1+children).
+	Selector string
 }
+
+// Parent selectors for ReproductionConfig.Selector.
+const (
+	SelectorClade = "clade"
+	SelectorDGM   = "dgm"
+)
 
 // DefaultReproductionConfig returns the tuned defaults.
 func DefaultReproductionConfig() ReproductionConfig {
@@ -68,6 +82,9 @@ func (c ReproductionConfig) withDefaults() ReproductionConfig {
 	}
 	if c.NoveltyWeight <= 0 {
 		c.NoveltyWeight = d.NoveltyWeight
+	}
+	if c.Selector != SelectorDGM {
+		c.Selector = SelectorClade
 	}
 	return c
 }
@@ -238,10 +255,16 @@ func ProposeOffspring(rng *rand.Rand, cfg ReproductionConfig, state EpochState) 
 		if ReproductionEligible(snap, g, state.BudgetTight) != "" {
 			continue
 		}
+		w := ParentWeight(cfg, snap, g, state.SwarmGenomes, median)
+		if cfg.Selector == SelectorClade {
+			// Swap the stepping-stone term for a Thompson draw on the
+			// clade's track record.
+			w = w * (1.0 + float64(snap.ChildrenCount)) * CladeSample(rng, snap)
+		}
 		cands = append(cands, candidate{
 			snap:   snap,
 			genome: g,
-			weight: ParentWeight(cfg, snap, g, state.SwarmGenomes, median),
+			weight: w,
 		})
 	}
 	if len(cands) == 0 {
@@ -362,4 +385,43 @@ func medianOf(xs []float64) float64 {
 		return sorted[mid]
 	}
 	return (sorted[mid-1] + sorted[mid]) / 2
+}
+
+// CladeSample draws from Beta(1+wins, 1+losses) over the agent's clade
+// record: the Thompson-sampling step of Huxley-Gödel Machine parent
+// selection. A clade with no record draws from the uniform prior.
+func CladeSample(rng *rand.Rand, snap AgentSnapshot) float64 {
+	return betaSample(rng, 1+float64(snap.CladeProfitableEpochs), 1+float64(snap.CladeLosingEpochs))
+}
+
+// betaSample draws Beta(a, b) as X/(X+Y) with X~Gamma(a), Y~Gamma(b).
+func betaSample(rng *rand.Rand, a, b float64) float64 {
+	x := gammaSample(rng, a)
+	y := gammaSample(rng, b)
+	if x+y == 0 {
+		return 0.5
+	}
+	return x / (x + y)
+}
+
+// gammaSample draws Gamma(shape, 1) by Marsaglia and Tsang. Shapes here
+// are always >= 1.
+func gammaSample(rng *rand.Rand, shape float64) float64 {
+	if shape < 1 {
+		return gammaSample(rng, shape+1) * math.Pow(rng.Float64(), 1/shape)
+	}
+	d := shape - 1.0/3.0
+	c := 1.0 / math.Sqrt(9*d)
+	for {
+		x := rng.NormFloat64()
+		v := 1 + c*x
+		if v <= 0 {
+			continue
+		}
+		v = v * v * v
+		u := rng.Float64()
+		if u < 1-0.0331*x*x*x*x || math.Log(u) < 0.5*x*x+d*(1-v+math.Log(v)) {
+			return d * v
+		}
+	}
 }

@@ -67,6 +67,14 @@ type AgentSnapshot struct {
 	ChildrenCount    int     // lifetime offspring materialized from this agent
 	LLMCostWindowUSD float64 // LLM spend over the window, for BrainEfficiency
 	SignalAccuracy   float64 // fraction of correct intel broadcasts, 0 when unknown
+
+	// Clade record (Huxley-Gödel Machine style): profitable and losing
+	// epochs summed over this agent and every descendant, dead ones
+	// included. Parent selection samples from Beta(1+wins, 1+losses), so
+	// a lineage that keeps producing winners is bred more, even when the
+	// parent itself is middling.
+	CladeProfitableEpochs int
+	CladeLosingEpochs     int
 }
 
 // LifecyclePolicyConfig pins the thresholds DeterministicPolicy uses.

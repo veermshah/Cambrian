@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"math"
 	"math/rand/v2"
 	"reflect"
 	"testing"
@@ -243,5 +244,30 @@ func TestProposeOffspring_NoEligibleReturnsNil(t *testing.T) {
 	}
 	if got := ProposeOffspring(rand.New(rand.NewPCG(1, 1)), DefaultReproductionConfig(), st); got != nil {
 		t.Fatalf("expected nil, got %d", len(got))
+	}
+}
+
+func TestCladeSampleFavorsWinningLineages(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 7))
+	winner := AgentSnapshot{CladeProfitableEpochs: 30, CladeLosingEpochs: 3}
+	loser := AgentSnapshot{CladeProfitableEpochs: 3, CladeLosingEpochs: 30}
+	var w, l float64
+	for i := 0; i < 2000; i++ {
+		w += CladeSample(rng, winner)
+		l += CladeSample(rng, loser)
+	}
+	w, l = w/2000, l/2000
+	// Posterior means: 31/35 ≈ 0.886 and 4/35 ≈ 0.114.
+	if math.Abs(w-31.0/35) > 0.02 || math.Abs(l-4.0/35) > 0.02 {
+		t.Fatalf("clade sample means = %.3f / %.3f, want ≈ 0.886 / 0.114", w, l)
+	}
+}
+
+func TestBetaSampleStaysInUnitInterval(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	for i := 0; i < 5000; i++ {
+		if v := betaSample(rng, 1, 1); v < 0 || v > 1 {
+			t.Fatalf("beta sample %v out of [0,1]", v)
+		}
 	}
 }

@@ -83,7 +83,8 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
                COALESCE(l.realized_net_profit_usd, 0),
                COALESCE(l.llm_cost_usd, 0),
                COALESCE(h.profitable_epochs, 0),
-               COALESCE(k.children, 0)
+               COALESCE(k.children, 0),
+               COALESCE(cl.wins, 0), COALESCE(cl.losses, 0)
         FROM agents a
         LEFT JOIN LATERAL (
             SELECT realized_net_profit_usd, llm_cost_usd
@@ -97,6 +98,16 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
         LEFT JOIN LATERAL (
             SELECT COUNT(*) AS children FROM agents c WHERE c.parent_id = a.id
         ) k ON true
+        LEFT JOIN LATERAL (
+            WITH RECURSIVE clade(id) AS (
+                SELECT a.id
+                UNION ALL
+                SELECT c.id FROM agents c JOIN clade ON c.parent_id = clade.id
+            )
+            SELECT COUNT(*) FILTER (WHERE cl_l.realized_net_profit_usd > 0) AS wins,
+                   COUNT(*) FILTER (WHERE cl_l.realized_net_profit_usd <= 0) AS losses
+            FROM agent_ledgers cl_l WHERE cl_l.agent_id IN (SELECT id FROM clade)
+        ) cl ON true
         WHERE a.status IN ('active', 'paused')
     `
 	rows, err := s.pool.Query(ctx, agentsQ)
@@ -127,6 +138,7 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
 			&gj.sleep, &gj.repro, &gj.cost, &gj.comms,
 			&snap.NetProfitWindowUSD, &snap.LLMCostWindowUSD,
 			&snap.ProfitableEpochs, &snap.ChildrenCount,
+			&snap.CladeProfitableEpochs, &snap.CladeLosingEpochs,
 		); err != nil {
 			return state, fmt.Errorf("scan agent snapshot: %w", err)
 		}
