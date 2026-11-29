@@ -46,3 +46,23 @@ func TestMainnetFactoriesAreReadOnly(t *testing.T) {
 		}
 	}
 }
+
+type lendingStub struct{ ChainClient }
+
+func (lendingStub) GetLendingPositions(context.Context, string) ([]LendingPosition, error) {
+	return []LendingPosition{{Protocol: "marginfi"}}, nil
+}
+
+func TestReadOnlyLendingScanOff(t *testing.T) {
+	on := readOnlyFor(lendingStub{}, nil)
+	if got, _ := on.GetLendingPositions(context.Background(), "marginfi"); len(got) != 1 {
+		t.Fatalf("scan on: got %d positions, want 1", len(got))
+	}
+	off := readOnlyFor(lendingStub{}, map[string]string{"lending_scan": "off"})
+	if got, err := off.GetLendingPositions(context.Background(), "marginfi"); err != nil || len(got) != 0 {
+		t.Fatalf("scan off: got %v, %v", got, err)
+	}
+	if !IsReadOnly(off) {
+		t.Fatal("scan-off client must still be read-only")
+	}
+}

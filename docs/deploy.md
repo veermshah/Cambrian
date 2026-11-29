@@ -34,6 +34,9 @@ Free-tier limits (render.com/docs/free, Nov 29, 2026):
   before then; the start command re-seeds a new one.
 - **Key Value:** nothing persists across restarts. The swarm only uses it
   for pub/sub and the kill switch, so a restart clears a set kill switch.
+- **Memory:** 512 MB. Finding liquidations means scanning every
+  lending account of a protocol, which needs far more, so
+  `LENDING_SCAN=off` leaves the liquidation hunter idle here.
 - **Traffic:** Render may suspend a free service with unusually high
   outbound traffic. `MONITOR_INTERVAL=60s` keeps it at one quote per
   agent per minute.

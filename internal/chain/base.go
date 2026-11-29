@@ -127,7 +127,7 @@ func baseFactory(cfg Config) (ChainClient, error) {
 	c.decCache["0x4200000000000000000000000000000000000006"] = 18 // Base WETH (predeploy)
 	c.decCache["0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"] = 6  // Base mainnet USDC
 	if readOnlyMainnet {
-		return ReadOnly(c), nil
+		return readOnlyFor(c, cfg.Extra), nil
 	}
 	return c, nil
 }

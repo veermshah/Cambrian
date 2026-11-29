@@ -388,6 +388,9 @@ func chainExtra() map[string]string {
 	for env, key := range map[string]string{
 		"JUPITER_API_KEY": "jupiter_api_key",
 		"ONEINCH_API_KEY": "oneinch_api_key",
+		// LENDING_SCAN=off skips mainnet lending-account scans (the
+		// liquidation hunters then find nothing), for small hosts.
+		"LENDING_SCAN": "lending_scan",
 	} {
 		if v := os.Getenv(env); v != "" {
 			extra[key] = v
