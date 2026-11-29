@@ -14,11 +14,40 @@ bull/bear review, and a backtest before they get capital.
 The system targets **devnet / testnet only** (Solana devnet, Base Sepolia).
 Mainnet is gated behind the validation suite described below.
 
+![A recorded run: the family tree grows epoch by epoch, lineages branch and die, and each death leaves a postmortem](docs/demo.gif)
+
 **Watch a run at [cambrian-phi.vercel.app](https://cambrian-phi.vercel.app).** The showcase site in [`site/`](site/) replays recorded runs:
 the family tree growing and dying back, the leaderboard, each agent's
 strategist reasoning, every offspring proposal with its review and
 backtest, and the sealed holdout at the end. It is a static Next.js export
 and needs no backend.
+
+## Ways to run it
+
+| Mode | Cost | What it proves | Guide |
+|---|---|---|---|
+| Simulator, offline brain | free | the full evolutionary loop, deterministic per seed | `make sim` |
+| Simulator, Claude brain | a few dollars of API credit, capped | every decision, review and obituary written by Claude | `make sim` with a key, or the **Record a Claude run** GitHub Action |
+| Live swarm on devnet | free | real RPC reads on Solana devnet and Base Sepolia, epochs, breeding and deaths | [docs/run-on-your-mac.md](docs/run-on-your-mac.md) |
+| Live swarm, read-only mainnet | about $10 a month hosted | real mainnet prices and lending books, paper trades, a public live feed | [docs/deploy.md](docs/deploy.md) |
+| Real money | not enabled | see what is in place and what is left | [docs/mainnet-readiness.md](docs/mainnet-readiness.md) |
+
+## Ask Claude about the swarm (MCP)
+
+`cmd/cambrian-mcp` is an MCP server on the official Go SDK. Point Claude Code
+or Claude Desktop at it and ask questions in plain words: "why did
+Hallucigenia major die?", "show the lineage of the best agent", "which gate
+rejects the most offspring?". It reads recorded runs offline, or the live
+swarm's API with `-live`.
+
+```sh
+make mcp
+claude mcp add cambrian -- "$PWD/bin/cambrian-mcp" -runs "$PWD/site/public/runs"
+```
+
+Nine read-only tools: `list_runs`, `run_summary`, `leaderboard`, `get_agent`,
+`why_did_it_die`, `lineage`, `proposal_trail`, `compare_agents` and
+`recent_events`. Details in [docs/mcp.md](docs/mcp.md).
 
 ## How evolution works
 
@@ -72,6 +101,15 @@ LLM_EFFORT=low
 A Claude Max plan includes monthly API credit: claim it in claude.ai under
 Settings > Billing, link it to a Claude Console organization, create a key
 there, and set a workspace spend limit in the Console as a second guard.
+
+### Record a Claude run for the site
+
+Add the key as a repository secret named `ANTHROPIC_API_KEY` (Settings >
+Secrets and variables > Actions), then run **Record a Claude run** from the
+Actions tab. It runs the simulator with Claude under a spend cap (default
+$10) and opens a pull request with the run; merging it publishes the run on
+the site. The workflow appears in the Actions tab once it is on the default
+branch.
 
 ## Simulator
 
@@ -158,6 +196,8 @@ flowchart LR
 | `cmd/devnet-fund` | Airdrops devnet SOL to the treasury; prints Base Sepolia faucet instructions. |
 | `cmd/seed-nodes` | Inserts the first generation of agents from `seed.yaml`. Idempotent. |
 | `cmd/sim` | Runs the evolutionary loop over a simulated market and writes a run bundle for the site. |
+| `cmd/cambrian-mcp` | MCP server so Claude can question runs and the live swarm. |
+| `cmd/killswitch` | Halts or resumes all trading in a running swarm. |
 | `internal/agent` | Genome model and validation, Thompson-sampling `TickBandit`, LLM strategist contract, learned rules with confidence and eviction. |
 | `internal/agent/tasks` | The four strategies behind a common `Task` interface and a hot-reloadable registry. |
 | `internal/runtime` | `SwarmRuntime`, per-agent `NodeRunner` (monitor + strategist loops), shared LLM scheduler, shadow-node hibernation, global circuit breaker. |

@@ -65,3 +65,9 @@ docker:
 # Remove build artifacts.
 clean:
 	rm -rf bin
+
+# Build the MCP server that lets Claude question the swarm (docs/mcp.md).
+.PHONY: mcp
+mcp:
+	@mkdir -p bin
+	go build -trimpath -o bin/cambrian-mcp ./cmd/cambrian-mcp
