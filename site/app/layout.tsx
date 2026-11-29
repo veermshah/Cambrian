@@ -59,11 +59,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               Cambrian
             </Link>
             <nav aria-label="Site">
+              {process.env.NEXT_PUBLIC_LIVE_FEED_URL && <Link href="/live/">Live</Link>}
               <Link href="/runs/">Runs</Link>
               <a href="https://github.com/veermshah/Cambrian">Source on GitHub</a>
             </nav>
           </div>
         </header>
+        {/* Without JavaScript the hero replay never starts, so show the finished tree. */}
+        <noscript dangerouslySetInnerHTML={{ __html: "<style>.phylo-canvas.is-pending .life,.phylo-canvas.is-pending .link,.phylo-canvas.is-pending .link-cross{visibility:visible!important}</style>" }} />
         <main id="main">{children}</main>
         <footer className="site-footer">
           <div className="wrap footer-inner">

@@ -18,7 +18,7 @@ const W = 1100;
 export default function Phylogeny({ data, base, scale, variant = "full", autoplay = false }: Props) {
   const N = data.epochCount;
   const hero = variant === "hero";
-  const rowH = hero ? 15 : 21;
+  const rowH = hero ? 14 : 21;
   const top = hero ? 34 : 44;
   const ml = 14;
   const labelPad = hero ? 170 : 200;
@@ -26,44 +26,60 @@ export default function Phylogeny({ data, base, scale, variant = "full", autopla
   const nRows = data.agents.length;
   const H = top + nRows * rowH + 14;
   const x = useCallback((e: number) => ml + (e / N) * plotW, [N, plotW]);
-  const y = useCallback((id: string) => top + data.rows[id] * rowH + rowH / 2, [data.rows, top, rowH]);
 
   const [epoch, setEpoch] = useState(N);
   const [playing, setPlaying] = useState(false);
+  // While pending, the server-rendered tree is hidden (CSS, motion-allowed only)
+  // so the autoplay starts from an empty tree instead of flashing the end state.
+  const [pending, setPending] = useState(autoplay);
   const [hover, setHover] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Autoplay once on mount, unless the reader prefers reduced motion.
   useEffect(() => {
     if (!autoplay) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) return;
+    if (reduce) {
+      setPending(false);
+      return;
+    }
     setEpoch(1);
-    const t = setTimeout(() => setPlaying(true), 500);
+    setPending(false);
+    const t = setTimeout(() => setPlaying(true), 450);
     return () => clearTimeout(t);
   }, [autoplay]);
 
+  // Epochs where something died get a longer beat so the dagger registers.
+  const deathEpochs = useMemo(() => new Set(data.agents.filter((a) => a.died !== null).map((a) => a.died as number)), [data.agents]);
   useEffect(() => {
     if (!playing) return;
-    timer.current = setInterval(() => {
-      setEpoch((e) => {
-        if (e >= N) {
-          setPlaying(false);
-          return N;
-        }
-        return e + 1;
-      });
-    }, 320);
+    if (epoch >= N) {
+      setPlaying(false);
+      return;
+    }
+    const hold = deathEpochs.has(epoch) ? 700 : hero ? 180 : 300;
+    timer.current = setTimeout(() => setEpoch((e) => Math.min(N, e + 1)), hold);
     return () => {
-      if (timer.current) clearInterval(timer.current);
+      if (timer.current) clearTimeout(timer.current);
     };
-  }, [playing, N]);
+  }, [playing, epoch, N, deathEpochs, hero]);
 
   const lit = useMemo(() => (hover ? relatives(hover, data.agents) : null), [hover, data.agents]);
   const byId = useMemo(() => new Map(data.agents.map((a) => [a.id, a])), [data.agents]);
   const ep = data.epochs.find((e) => e.epoch === epoch);
   const hovered = hover ? byId.get(hover) : null;
 
+  // In the hero, rows close up around the agents born so far, so the tree
+  // grows downward from the top as the replay runs. The order is the same as
+  // the full layout, so links still never cross. The full tree keeps fixed rows.
+  const rowOf = useMemo(() => {
+    if (!hero) return data.rows;
+    const shown = data.agents.filter((a) => a.born <= epoch).sort((p, q) => data.rows[p.id] - data.rows[q.id]);
+    const out: Record<string, number> = {};
+    shown.forEach((a, i) => (out[a.id] = i));
+    return out;
+  }, [hero, data.agents, data.rows, epoch]);
+  const y = (id: string) => top + (rowOf[id] ?? data.rows[id]) * rowH + rowH / 2;
   const startX = (a: TreeAgent) => (a.origin === "seed" ? x(a.born - 1) : x(a.born));
   const visible = (a: TreeAgent) => a.born <= epoch;
   const netAt = (a: TreeAgent, e: number) => {
@@ -85,6 +101,8 @@ export default function Phylogeny({ data, base, scale, variant = "full", autopla
   };
 
   const regimeName = ep?.regime ?? "";
+  const bornNow = data.agents.filter((a) => a.born === epoch && a.origin !== "seed");
+  const diedNow = data.agents.filter((a) => a.died === epoch);
   const aliveNow = data.agents.filter((a) => a.born <= epoch && (a.died === null || a.died > epoch)).length;
 
   return (
@@ -107,17 +125,40 @@ export default function Phylogeny({ data, base, scale, variant = "full", autopla
             aria-valuetext={`Epoch ${epoch} of ${N}`}
           />
         </label>
-        <p className="phylo-readout" aria-live="polite">
+        <p className="phylo-readout" aria-live={playing ? "off" : "polite"}>
           <span className="readout-epoch">Epoch {epoch}<span className="dim"> of {N}</span></span>
           <span className={`regime-chip regime-${regimeName}`}>{regimeName}</span>
           <span>{aliveNow} alive</span>
-          {ep && ep.born > 0 && <span className="pos">{ep.born} born</span>}
-          {ep && ep.died > 0 && <span className="neg">{ep.died} died</span>}
+          {bornNow.length > 0 && <span className="pos">{bornNow.length} born</span>}
+          {diedNow.length > 0 && <span className="neg">{diedNow.length} died</span>}
         </p>
       </div>
 
+      <p className="phylo-ticker" aria-hidden={playing ? "true" : undefined}>
+        {diedNow.map((a) => (
+          <span key={a.id} className="tick-death">
+            <svg width="10" height="12" aria-hidden="true"><path d="M 5 1 V 11 M 2 4 H 8" className="dagger-mark" /></svg>
+            {a.name} died
+          </span>
+        ))}
+        {bornNow.map((a) => (
+          <span key={a.id} className="tick-birth">
+            {a.name} born by {a.origin}
+          </span>
+        ))}
+        {epoch === N && !playing && (
+          <span className="dim">
+            {data.agents.filter((a) => a.origin !== "seed").length} born, {data.agents.filter((a) => a.died !== null).length} died
+            over {N} epochs. Select any line to open that agent.
+          </span>
+        )}
+        {epoch === 1 && !diedNow.length && !bornNow.length && (
+          <span className="dim">{data.agents.filter((a) => a.origin === "seed").length} hand-written seed agents start trading</span>
+        )}
+      </p>
+
       <div className="phylo-scroll">
-        <div className="phylo-canvas">
+        <div className={`phylo-canvas${pending ? " is-pending" : ""}`}>
           <svg
             viewBox={`0 0 ${W} ${H}`}
             role="img"
@@ -214,7 +255,7 @@ export default function Phylogeny({ data, base, scale, variant = "full", autopla
                 <a
                   key={a.id}
                   href={href}
-                  className={`life${deadNow ? " is-dead" : ""}${isHover ? " is-hover" : ""}`}
+                  className={`life${deadNow ? " is-dead" : ""}${isHover ? " is-hover" : ""}${a.born === epoch && a.origin !== "seed" ? " is-new" : ""}${a.died === epoch ? " is-dying" : ""}`}
                   style={{ opacity: dim ? 0.18 : 1 }}
                   aria-label={`${a.name}, ${TASK_LABEL[a.task]} on ${CHAIN_LABEL[a.chain]}, ${modelLabel(a.model)}, net ${fmtUsd(a.net)}${a.died ? `, died in epoch ${a.died}` : ""}`}
                   onMouseEnter={() => setHover(a.id)}
@@ -268,7 +309,10 @@ export default function Phylogeny({ data, base, scale, variant = "full", autopla
               className="phylo-tip"
               style={{
                 left: `${(Math.min(startX(hovered) + 40, W - 280) / W) * 100}%`,
-                top: `${((y(hovered.id) + 14) / H) * 100}%`,
+                // Flip above the line near the bottom so the scroll box doesn't clip it.
+                ...(y(hovered.id) > H * 0.55
+                  ? { bottom: `${((H - y(hovered.id) + 14) / H) * 100}%` }
+                  : { top: `${((y(hovered.id) + 14) / H) * 100}%` }),
               }}
               role="status"
             >

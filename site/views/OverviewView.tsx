@@ -7,11 +7,16 @@ import RunHeader, { SampleNotice } from "@/components/RunHeader";
 import { HoldoutBars } from "@/components/HoldoutBars";
 import { GateFunnel } from "@/components/GateFunnel";
 import Research from "@/components/Research";
+import LivePanel from "@/components/LivePanel";
 import { ReasoningCard } from "@/components/ReasoningCard";
 
 export default function OverviewView({ bundle, base }: { bundle: RunBundle; base: string }) {
   const h = headline(bundle);
   const tree = treeData(bundle);
+  // The pitch is computed from the bundle so it stays true for every run.
+  const days = (bundle.run.epoch_count * bundle.run.epoch_hours) / 24;
+  const span = Number.isInteger(days) ? `${days} days` : `${bundle.run.epoch_count} epochs`;
+  const pitch = `${h.lived} trading agents. ${span}. They breed, compete, and ${h.deaths > 0 ? "die" : "survive"}.`;
   const scale = pnlScale(bundle.agents);
   const byId = new Map(bundle.agents.map((a) => [a.id, a]));
 
@@ -27,16 +32,26 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
     <>
       <RunHeader bundle={bundle} base={base} />
       <section className="hero wrap" aria-labelledby="hero-title">
-        <div className="hero-copy">
-          <h1 id="hero-title">Evolve the harness, not the model.</h1>
-          <p className="lede">
-            Cambrian breeds DeFi trading agents. Each one is a genome: a task, a chain, a Claude model as its strategist,
-            and the settings it trades with. Agents pay for their own thinking out of what they earn. Every epoch the
-            losers die, the winners reproduce, and each offspring has to get past five gates before it touches capital.
-          </p>
+        <div className="hero-top">
+        <h1 id="hero-title" className="pitch">
+          {pitch}
+        </h1>
+        <p className="hero-cta">
+          <Link href={`${base}/tree/`} className="btn btn-primary">
+            Explore the family tree
+          </Link>
+          <a href="https://github.com/veermshah/Cambrian" className="btn btn-quiet">
+            Read the code on GitHub
+          </a>
+        </p>
         </div>
         <SampleNotice bundle={bundle} />
         <Phylogeny data={tree} base={base} scale={scale} variant="hero" autoplay />
+        <p className="lede">
+          Evolve the harness, not the model. Each agent is a genome: a task, a chain, a Claude model as its strategist,
+          and the settings it trades with. It pays for its own thinking out of what it earns. Every epoch the losers
+          die, the winners reproduce, and each offspring has to get past five gates before it touches capital.
+        </p>
         <dl className="ledger">
           <div>
             <dt>agents lived</dt>
@@ -62,15 +77,14 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
             </dd>
           </div>
           <div>
-            <dt>spent on LLM calls</dt>
+            <dt>{bundle.run.brain === "claude" ? "spent on LLM calls" : "LLM cost at list price, estimated"}</dt>
             <dd>{fmtUsd(bundle.run.llm_spend_usd, { digits: bundle.run.llm_spend_usd < 100 ? 2 : 0 })}</dd>
           </div>
         </dl>
-        <p className="hero-links">
-          <Link href={`${base}/tree/`}>Open the full family tree</Link>
-          <Link href={`${base}/leaderboard/`}>See every agent ranked</Link>
-        </p>
       </section>
+
+      {/* The live swarm is not part of any recorded run, so only the front page shows it. */}
+      {base === "" && <LivePanel />}
 
       <section className="band" aria-labelledby="holdout-title">
         <div className="wrap split">
