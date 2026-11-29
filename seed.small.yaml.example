@@ -1,0 +1,57 @@
+# seed.small.yaml — a small treasury for a first live run.
+#
+# Three funded agents with $10 each plus three shadow agents, all on
+# Solana, where fees are low enough that $10 positions are not eaten by
+# gas. Use it for NETWORK=mainnet-readonly today (every trade is paper,
+# at real prices) and, later, as the starting point for a real-money
+# run, which also needs:
+#   MAX_TOTAL_LOSS_USD=5     # turns the kill switch on at -$5 swarm net
+#   TRADE_AUDIT_LOG=/data/trades.jsonl
+#   go run ./cmd/killswitch status|on|off
+# Writable mainnet is still disabled in the chain clients, so this file
+# cannot move real funds on its own.
+#
+#   go run ./cmd/seed-nodes seed.small.yaml
+
+nodes:
+  - name: yield-sol-small
+    task_type: cross_chain_yield
+    chain: solana
+    node_class: funded
+    capital_usd: 10
+    strategist_model: claude-haiku-5-5
+
+  - name: lp-sol-small
+    task_type: liquidity_provision
+    chain: solana
+    node_class: funded
+    capital_usd: 10
+    strategist_model: claude-haiku-5-5
+
+  - name: momo-sol-small
+    task_type: momentum
+    chain: solana
+    node_class: funded
+    capital_usd: 10
+    strategist_model: claude-sonnet-5-5
+
+  - name: liq-sol-shadow
+    task_type: liquidation_hunting
+    chain: solana
+    node_class: shadow
+    capital_usd: 0
+    strategist_model: claude-haiku-5-5
+
+  - name: yield-base-shadow
+    task_type: cross_chain_yield
+    chain: base
+    node_class: shadow
+    capital_usd: 0
+    strategist_model: claude-haiku-5-5
+
+  - name: momo-base-shadow
+    task_type: momentum
+    chain: base
+    node_class: shadow
+    capital_usd: 0
+    strategist_model: claude-haiku-5-5

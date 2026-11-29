@@ -8,6 +8,8 @@ build:
 	@mkdir -p bin
 	go build -trimpath -o bin/swarm ./cmd/swarm
 	go build -trimpath -o bin/seed-nodes ./cmd/seed-nodes
+	go build -trimpath -o bin/init-treasury ./cmd/init-treasury
+	go build -trimpath -o bin/killswitch ./cmd/killswitch
 
 # Run one offline evolution and write a bundle for the showcase site.
 # Uses Claude as the brain when ANTHROPIC_API_KEY is set (capped by

@@ -34,9 +34,14 @@ const (
 )
 
 type jupiterClient struct {
-	base string
-	http *http.Client
+	base   string
+	apiKey string
+	http   *http.Client
 }
+
+// jupiterKeyedBaseURL is the host for requests with a Jupiter API key,
+// which raises the keyless rate limit.
+const jupiterKeyedBaseURL = "https://api.jup.ag/swap/v1"
 
 func newJupiterClient(baseURL string) *jupiterClient {
 	if baseURL == "" {
@@ -46,6 +51,19 @@ func newJupiterClient(baseURL string) *jupiterClient {
 		base: baseURL,
 		http: &http.Client{Timeout: jupiterDefaultTimeout},
 	}
+}
+
+// withAPIKey switches to the keyed host (unless a custom URL was set)
+// and sends the key on every request.
+func (j *jupiterClient) withAPIKey(key string) *jupiterClient {
+	if key == "" {
+		return j
+	}
+	j.apiKey = key
+	if j.base == jupiterDefaultBaseURL {
+		j.base = jupiterKeyedBaseURL
+	}
+	return j
 }
 
 // jupiterQuoteResp mirrors the v6 /quote response. Only the fields we
@@ -82,6 +100,9 @@ func (j *jupiterClient) getQuote(ctx context.Context, inputMint, outputMint stri
 		return nil, nil, fmt.Errorf("jupiter quote: build request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
+	if j.apiKey != "" {
+		req.Header.Set("x-api-key", j.apiKey)
+	}
 
 	resp, err := j.http.Do(req)
 	if err != nil {
@@ -137,6 +158,9 @@ func (j *jupiterClient) buildSwapTx(ctx context.Context, userPubkey string, rout
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	if j.apiKey != "" {
+		req.Header.Set("x-api-key", j.apiKey)
+	}
 
 	resp, err := j.http.Do(req)
 	if err != nil {

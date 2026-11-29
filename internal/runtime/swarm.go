@@ -53,6 +53,7 @@ type SwarmRuntime struct {
 	monitorInterval    time.Duration
 	heartbeatInterval  time.Duration
 	strategistInterval time.Duration
+	breaker            *CircuitBreaker
 }
 
 // runnerHandle is the per-agent tuple the swarm tracks. cancel stops the
@@ -75,6 +76,10 @@ type SwarmConfig struct {
 	MonitorInterval    time.Duration
 	HeartbeatInterval  time.Duration
 	StrategistInterval time.Duration
+	// Breaker, when set, is checked by every node before each tick; a
+	// tripped breaker (kill switch, loss stop, market crash) halts all
+	// trading without stopping the process.
+	Breaker *CircuitBreaker
 }
 
 // NewSwarm builds an unstarted SwarmRuntime. Run starts the lifecycle
@@ -98,6 +103,7 @@ func NewSwarm(cfg SwarmConfig) (*SwarmRuntime, error) {
 	}
 	return &SwarmRuntime{
 		store:              cfg.Store,
+		breaker:            cfg.Breaker,
 		llms:               cfg.LLMs,
 		scheduler:          cfg.Scheduler,
 		bus:                cfg.Bus,
@@ -276,6 +282,7 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 		StrategistInterval: s.strategistInterval,
 		HeartbeatInterval:  s.heartbeatInterval,
 		Clock:              s.clock,
+		Breaker:            s.breaker,
 	}
 	nr, err := NewNodeRunner(cfg)
 	if err != nil {

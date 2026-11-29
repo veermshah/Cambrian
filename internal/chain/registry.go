@@ -10,6 +10,11 @@ import (
 // concrete client. Implementations read what they need; the rest is
 // ignored. RPC URL is the chain-specific endpoint (Helius for Solana,
 // Alchemy for Base); Network selects between dev and mainnet variants.
+// NetworkMainnetReadOnly reads mainnet (prices, lending books, yields)
+// through clients that refuse every transaction. Agents paper-trade at
+// real prices; nothing is signed or sent.
+const NetworkMainnetReadOnly = "mainnet-readonly"
+
 type Config struct {
 	Network string            // "devnet", "mainnet", "sepolia"
 	RPCURL  string            // chain-specific JSON-RPC / HTTP endpoint

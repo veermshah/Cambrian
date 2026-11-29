@@ -45,14 +45,18 @@ func solanaFactory(cfg Config) (ChainClient, error) {
 	if cfg.Network == "" {
 		cfg.Network = "devnet"
 	}
+	readOnlyMainnet := cfg.Network == NetworkMainnetReadOnly
 	rpcURL := cfg.RPCURL
 	if rpcURL == "" {
 		rpcURL = rpc.DevNet_RPC
+		if readOnlyMainnet {
+			rpcURL = rpc.MainNetBeta_RPC
+		}
 	}
 	c := &SolanaClient{
 		network:   cfg.Network,
 		rpc:       rpc.New(rpcURL),
-		jupiter:   newJupiterClient(cfg.Extra["jupiter_url"]),
+		jupiter:   newJupiterClient(cfg.Extra["jupiter_url"]).withAPIKey(cfg.Extra["jupiter_api_key"]),
 		yield:     newYieldClient(cfg.Extra),
 		mintCache: map[string]uint8{},
 	}
@@ -71,6 +75,9 @@ func solanaFactory(cfg Config) (ChainClient, error) {
 	c.mintCache[wrappedSOLMint] = 9
 	c.mintCache["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"] = 6 // mainnet USDC
 	c.mintCache["Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"] = 6 // mainnet USDT
+	if readOnlyMainnet {
+		return ReadOnly(c), nil
+	}
 	return c, nil
 }
 

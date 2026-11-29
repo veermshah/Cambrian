@@ -245,3 +245,21 @@ func TestDefaultPromptFor_KnownTaskTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSeedYAML_AcceptsSmallTreasuryFile(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "seed.small.yaml.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs, err := ParseSeedYAML(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0.0
+	for _, s := range specs {
+		total += s.CapitalUSD
+	}
+	if total > 30 {
+		t.Fatalf("small treasury should hold at most $30, got $%.2f", total)
+	}
+}

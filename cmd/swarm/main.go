@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -140,12 +141,49 @@ func run() error {
 	defer cancelRun()
 	group, gctx := errgroup.WithContext(runCtx)
 
-	// 6a) SwarmRuntime — the agent goroutine substrate.
+	// 6a) Safety rails: one circuit breaker every node checks before each
+	// tick, held open by the kill switch (cmd/killswitch) or the global
+	// loss stop (MAX_TOTAL_LOSS_USD).
+	breaker := runtime.NewCircuitBreaker(runtime.BreakerConfig{Log: loggerAdapter{log: log}})
+	group.Go(func() error { return breaker.Run(gctx) })
+	agentReader := api.NewPostgresStore(pool)
+	guard := &runtime.SafetyGuard{
+		Breaker:    breaker,
+		Bus:        rdb,
+		MaxLossUSD: envFloat("MAX_TOTAL_LOSS_USD", 0),
+		NetPnL: func(ctx context.Context) (float64, error) {
+			rows, err := agentReader.ListAgents(ctx, api.ListAgentsOpts{})
+			if err != nil {
+				return 0, err
+			}
+			total := 0.0
+			for _, r := range rows {
+				total += r.TotalPnLUSD
+			}
+			return total, nil
+		},
+		Log: loggerAdapter{log: log},
+	}
+	group.Go(func() error { return guard.Run(gctx) })
+	log.Info("swarm.boot.safety_ok", zap.Float64("max_total_loss_usd", guard.MaxLossUSD))
+
+	var runtimeStore runtime.SwarmStore = queries
+	if path := os.Getenv("TRADE_AUDIT_LOG"); path != "" {
+		audit, err := newAuditStore(queries, path)
+		if err != nil {
+			return fmt.Errorf("trade audit log: %w", err)
+		}
+		defer audit.Close()
+		runtimeStore = audit
+	}
+
+	// 6b) SwarmRuntime — the agent goroutine substrate.
 	swarmRT, err := runtime.NewSwarm(runtime.SwarmConfig{
-		Store: queries,
-		LLMs:  llmRegistryAdapter{},
-		Bus:   rdb,
-		Log:   loggerAdapter{log: log},
+		Store:   runtimeStore,
+		LLMs:    llmRegistryAdapter{},
+		Bus:     rdb,
+		Log:     loggerAdapter{log: log},
+		Breaker: breaker,
 	})
 	if err != nil {
 		return fmt.Errorf("swarm runtime: %w", err)
@@ -207,6 +245,9 @@ func run() error {
 		APIKey:           cfg.APIKey,
 		AuthRequired:     true,
 		WebSocketEnabled: true,
+		PublicFeed:       cfg.PublicFeed,
+		Network:          cfg.Network,
+		CORSOrigins:      cfg.CORSOrigins,
 		Logger:           log,
 	})
 	if err != nil {
@@ -293,6 +334,10 @@ func apiAddr() string {
 	if v := os.Getenv("API_ADDR"); v != "" {
 		return v
 	}
+	// Hosts such as Railway and Render assign the port through PORT.
+	if v := os.Getenv("PORT"); v != "" {
+		return ":" + v
+	}
 	return ":8080"
 }
 
@@ -302,12 +347,16 @@ func apiAddr() string {
 // the factory's default devnet endpoint.
 func buildChainClients(cfg *config.Config) (map[string]chain.ChainClient, error) {
 	out := map[string]chain.ChainClient{}
+	solanaRPC, baseRPC := cfg.HeliusDevnetURL, cfg.AlchemyBaseSepoliaURL
+	if cfg.Network == config.NetworkMainnetReadOnly {
+		solanaRPC, baseRPC = cfg.HeliusMainnetURL, cfg.BaseMainnetRPCURL
+	}
 	for _, c := range []struct {
 		name   string
 		rpcURL string
 	}{
-		{"solana", cfg.HeliusDevnetURL},
-		{"base", cfg.AlchemyBaseSepoliaURL},
+		{"solana", solanaRPC},
+		{"base", baseRPC},
 	} {
 		factory, err := chain.Get(c.name)
 		if err != nil {
@@ -316,6 +365,7 @@ func buildChainClients(cfg *config.Config) (map[string]chain.ChainClient, error)
 		client, err := factory(chain.Config{
 			Network: cfg.Network,
 			RPCURL:  c.rpcURL,
+			Extra:   chainExtra(),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("chain %s factory: %w", c.name, err)
@@ -323,6 +373,21 @@ func buildChainClients(cfg *config.Config) (map[string]chain.ChainClient, error)
 		out[c.name] = client
 	}
 	return out, nil
+}
+
+// chainExtra passes optional aggregator settings from the environment.
+// Keys are read here and never logged.
+func chainExtra() map[string]string {
+	extra := map[string]string{}
+	for env, key := range map[string]string{
+		"JUPITER_API_KEY": "jupiter_api_key",
+		"ONEINCH_API_KEY": "oneinch_api_key",
+	} {
+		if v := os.Getenv(env); v != "" {
+			extra[key] = v
+		}
+	}
+	return extra
 }
 
 // newLogger builds the production zap logger. The runtime, swarm, and
@@ -508,4 +573,17 @@ type priceStoreAdapter struct {
 
 func (a priceStoreAdapter) InsertPriceRow(ctx context.Context, row backtesting.PriceRow) error {
 	return a.queries.InsertPriceHistoryRow(ctx, row.Chain, row.TokenPair, row.Price, row.Volume24h, row.RecordedAt)
+}
+
+// envFloat reads a float env var, returning def when unset or invalid.
+func envFloat(name string, def float64) float64 {
+	v := os.Getenv(name)
+	if v == "" {
+		return def
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return def
+	}
+	return f
 }

@@ -131,10 +131,22 @@ type paraswapQuoteResp struct {
 }
 
 func (a *aggregatorClient) paraswapGetQuote(ctx context.Context, chainID uint64, srcMint, dstMint, amountAtomic string) (*paraswapQuoteResp, []byte, error) {
+	return a.paraswapGetQuoteDec(ctx, chainID, srcMint, dstMint, amountAtomic, -1, -1)
+}
+
+// paraswapGetQuoteDec is paraswapGetQuote with token decimals, which
+// ParaSwap needs for tokens it cannot look up. Negative means omit.
+func (a *aggregatorClient) paraswapGetQuoteDec(ctx context.Context, chainID uint64, srcMint, dstMint, amountAtomic string, srcDec, dstDec int) (*paraswapQuoteResp, []byte, error) {
 	q := url.Values{}
 	q.Set("srcToken", srcMint)
 	q.Set("destToken", dstMint)
 	q.Set("amount", amountAtomic)
+	if srcDec >= 0 {
+		q.Set("srcDecimals", strconv.Itoa(srcDec))
+	}
+	if dstDec >= 0 {
+		q.Set("destDecimals", strconv.Itoa(dstDec))
+	}
 	q.Set("network", strconv.FormatUint(chainID, 10))
 	q.Set("side", "SELL")
 	endpoint := fmt.Sprintf("%s/prices?%s", a.paraswapURL, q.Encode())

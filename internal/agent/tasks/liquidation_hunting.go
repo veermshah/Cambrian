@@ -148,6 +148,32 @@ func (l *LiquidationHunting) RunTick(ctx context.Context) ([]Trade, error) {
 			l.dailyAttempt++
 			l.totalAttempt++
 			res, err := client.ExecuteLiquidation(ctx, &pos, wallet)
+			if errors.Is(err, chain.ErrReadOnly) {
+				// Read-only mainnet: record a paper liquidation at its
+				// expected value. Real liquidations are a race against
+				// professional bots, so the paper trade books only
+				// paperCaptureShare of the bonus.
+				l.dailyCount++
+				out = append(out, Trade{
+					Chain:        pos.Chain,
+					TradeType:    "liquidation",
+					TokenPair:    pos.CollateralAsset + "/" + pos.DebtAsset,
+					DEX:          pos.Protocol,
+					AmountIn:     collateralUSD,
+					AmountOut:    collateralUSD + estProfit*paperCaptureShare,
+					PnL:          estProfit * paperCaptureShare,
+					IsPaperTrade: true,
+					ExecutedAt:   now,
+					Metadata: map[string]interface{}{
+						"protocol":           pos.Protocol,
+						"owner":              pos.Owner,
+						"health_factor":      pos.HealthFactor,
+						"full_bonus_usd":     estProfit,
+						"capture_assumption": paperCaptureShare,
+					},
+				})
+				continue
+			}
 			if err != nil || res == nil || !res.Success {
 				if err != nil {
 					lastErr = fmt.Errorf("liquidation_hunting: ExecuteLiquidation: %w", err)
@@ -320,6 +346,10 @@ var liquidationHuntingDeps atomic.Pointer[LiquidationHuntingDeps]
 // SetLiquidationHuntingDeps wires the runtime's chain clients into the
 // task factory. The runtime (chunk 14) calls this before booting any
 // liquidation_hunting agent. Tests construct via NewLiquidationHunting.
+// paperCaptureShare is the share of a liquidation bonus a paper trade
+// books in read-only mode: most real liquidations go to faster bots.
+const paperCaptureShare = 0.1
+
 func SetLiquidationHuntingDeps(d LiquidationHuntingDeps) {
 	cp := d
 	liquidationHuntingDeps.Store(&cp)

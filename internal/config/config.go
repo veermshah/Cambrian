@@ -8,12 +8,18 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config is the typed view of every environment variable the swarm reads.
+// NetworkMainnetReadOnly matches chain.NetworkMainnetReadOnly.
+const NetworkMainnetReadOnly = "mainnet-readonly"
+
 type Config struct {
 	// Network selects which chain endpoints + behavior the system uses.
-	// Must be "devnet" or "mainnet". First 30 days are devnet only.
+	// "devnet" uses test networks; "mainnet-readonly" reads mainnet at
+	// real prices through clients that cannot send a transaction (agents
+	// paper-trade); "mainnet" is still refused by the chain factories.
 	Network string
 
 	// DatabaseURL is the Supabase direct connection (port 5432). Used by
@@ -32,8 +38,17 @@ type Config struct {
 	OpenAIAPIKey          string
 	HeliusDevnetURL       string
 	AlchemyBaseSepoliaURL string
-	TelegramBotToken      string
-	TelegramChatID        string
+	// Mainnet RPCs for NETWORK=mainnet-readonly; public endpoints when unset.
+	HeliusMainnetURL  string
+	BaseMainnetRPCURL string
+	// PublicFeed exposes an unauthenticated, read-only /public/live
+	// summary for the showcase site (PUBLIC_FEED=1).
+	PublicFeed bool
+	// CORSOrigins allowed to read the API from a browser (CORS_ORIGINS,
+	// comma separated).
+	CORSOrigins      []string
+	TelegramBotToken string
+	TelegramChatID   string
 
 	// MasterEncryptionKey is a 32-byte key encoded as 64 hex chars.
 	// Wallet keys are encrypted at rest with AES-256-GCM under this key.
@@ -81,10 +96,10 @@ func Load() (*Config, error) {
 	}
 
 	switch cfg.Network {
-	case "devnet", "mainnet":
+	case "devnet", "mainnet", NetworkMainnetReadOnly:
 		// ok
 	default:
-		return nil, fmt.Errorf("invalid NETWORK %q: must be devnet or mainnet", cfg.Network)
+		return nil, fmt.Errorf("invalid NETWORK %q: must be devnet, %s or mainnet", cfg.Network, NetworkMainnetReadOnly)
 	}
 
 	if len(cfg.MasterEncryptionKey) != 64 {
@@ -100,6 +115,14 @@ func Load() (*Config, error) {
 	cfg.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY")
 	cfg.HeliusDevnetURL = os.Getenv("HELIUS_DEVNET_URL")
 	cfg.AlchemyBaseSepoliaURL = os.Getenv("ALCHEMY_BASE_SEPOLIA_URL")
+	cfg.HeliusMainnetURL = os.Getenv("HELIUS_MAINNET_URL")
+	cfg.BaseMainnetRPCURL = os.Getenv("BASE_MAINNET_RPC_URL")
+	cfg.PublicFeed = os.Getenv("PUBLIC_FEED") == "1" || os.Getenv("PUBLIC_FEED") == "true"
+	for _, o := range strings.Split(os.Getenv("CORS_ORIGINS"), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			cfg.CORSOrigins = append(cfg.CORSOrigins, o)
+		}
+	}
 	cfg.TelegramBotToken = os.Getenv("TELEGRAM_BOT_TOKEN")
 	cfg.TelegramChatID = os.Getenv("TELEGRAM_CHAT_ID")
 

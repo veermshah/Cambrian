@@ -17,6 +17,8 @@ COPY . .
 # seed-nodes materializes the initial gene pool from seed.yaml.
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/swarm ./cmd/swarm
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/seed-nodes ./cmd/seed-nodes
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/init-treasury ./cmd/init-treasury
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/killswitch ./cmd/killswitch
 
 # Final image: scratch + ca-certificates so HTTPS calls to Anthropic, OpenAI,
 # Jupiter, 1inch, etc. work out of the box.
@@ -24,8 +26,11 @@ FROM scratch
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /out/swarm /swarm
 COPY --from=builder /out/seed-nodes /seed-nodes
+COPY --from=builder /out/init-treasury /init-treasury
+COPY --from=builder /out/killswitch /killswitch
 # seed.yaml.example ships inside the image so operators can `docker cp` it
 # out, edit, and pass back via `-v` at runtime.
 COPY --from=builder /src/seed.yaml.example /seed.yaml.example
+COPY --from=builder /src/seed.small.yaml.example /seed.small.yaml.example
 
 ENTRYPOINT ["/swarm"]
