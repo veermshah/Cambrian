@@ -29,7 +29,7 @@ import (
 
 const (
 	oneInchDefaultBaseURL  = "https://api.1inch.dev/swap/v6.0"
-	paraswapDefaultBaseURL = "https://api.paraswap.io/swap"
+	paraswapDefaultBaseURL = "https://api.velora.xyz" // ParaSwap is now Velora
 	aggHTTPTimeout         = 8 * time.Second
 )
 
@@ -149,6 +149,8 @@ func (a *aggregatorClient) paraswapGetQuoteDec(ctx context.Context, chainID uint
 	}
 	q.Set("network", strconv.FormatUint(chainID, 10))
 	q.Set("side", "SELL")
+	// Without version the API quotes against the legacy v5 router.
+	q.Set("version", "6.2")
 	endpoint := fmt.Sprintf("%s/prices?%s", a.paraswapURL, q.Encode())
 	body, err := a.do(ctx, http.MethodGet, endpoint, nil, false)
 	if err != nil {
