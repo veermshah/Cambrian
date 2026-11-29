@@ -12,7 +12,11 @@ import type { ChainName, TaskType } from "@/lib/run-bundle";
 
 export const LIVE_FEED_URL = process.env.NEXT_PUBLIC_LIVE_FEED_URL ?? "";
 const POLL_MS = 30_000;
-const TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = 15_000;
+// The swarm runs on a free host that sleeps when idle and takes about a
+// minute to wake, so the first request gets a longer leash.
+const WAKE_TIMEOUT_MS = 90_000;
+const SLOW_MS = 6_000;
 
 interface LiveRow {
   id: string;
@@ -152,25 +156,31 @@ type State = { kind: "loading" } | { kind: "ok"; feed: LiveFeed } | { kind: "off
 export default function LivePanel({ full = false }: { full?: boolean }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [now, setNow] = useState(() => Date.now());
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     if (!LIVE_FEED_URL) return;
     let alive = true;
     let ctrl: AbortController | null = null;
+    let inFlight = false;
+    let everOk = false;
+    const slowTimer = setTimeout(() => alive && setSlow(true), SLOW_MS);
     const load = async () => {
-      if (document.visibilityState === "hidden") return;
-      ctrl?.abort();
+      if (document.visibilityState === "hidden" || inFlight) return;
+      inFlight = true;
       ctrl = new AbortController();
-      const timeout = setTimeout(() => ctrl?.abort(), TIMEOUT_MS);
+      const timeout = setTimeout(() => ctrl?.abort(), everOk ? TIMEOUT_MS : WAKE_TIMEOUT_MS);
       try {
         const res = await fetch(LIVE_FEED_URL, { signal: ctrl.signal, cache: "no-store", credentials: "omit" });
         if (!res.ok) throw new Error(String(res.status));
         const feed = parseFeed(await res.json());
         if (!feed) throw new Error("bad feed");
+        everOk = true;
         if (alive) setState({ kind: "ok", feed });
       } catch {
         if (alive) setState((s) => ({ kind: "offline", last: s.kind === "ok" ? s.feed : s.kind === "offline" ? s.last : null }));
       } finally {
+        inFlight = false;
         clearTimeout(timeout);
         if (alive) setNow(Date.now());
       }
@@ -183,6 +193,7 @@ export default function LivePanel({ full = false }: { full?: boolean }) {
     return () => {
       alive = false;
       ctrl?.abort();
+      clearTimeout(slowTimer);
       clearInterval(poll);
       clearInterval(tick);
       document.removeEventListener("visibilitychange", onVisible);
@@ -214,7 +225,10 @@ export default function LivePanel({ full = false }: { full?: boolean }) {
           </ul>
         )}
         <p className="live-status" aria-live="polite">
-          {state.kind === "loading" && "Connecting to the live swarm"}
+          {state.kind === "loading" &&
+            (slow
+              ? "Waking the live swarm. It runs on a free host that sleeps when idle, so this can take a minute."
+              : "Connecting to the live swarm")}
           {state.kind === "ok" && `Updated ${ago(feed?.updatedAt ?? null, now)}`}
           {state.kind === "offline" &&
             (feed ? `Live swarm offline. Showing the last update, from ${ago(feed.updatedAt, now)}.` : "Live swarm offline. It will be checked again shortly.")}

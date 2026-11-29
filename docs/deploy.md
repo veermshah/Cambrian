@@ -6,7 +6,43 @@ builds cannot send a transaction (`chain.ReadOnly`), so every trade is a
 paper trade. Paper liquidations book a tenth of the bonus, because real
 liquidations mostly go to faster bots.
 
-## Cost
+## Free: Render (running now)
+
+`render.yaml` is a Render Blueprint for a free web service, a free
+Postgres and a free Key Value. The service's start command (`cmd/start`)
+applies migrations, creates the treasury rows, seeds
+`seed.small.yaml.example`, then runs the swarm, so a fresh database needs
+no manual steps. Every step is idempotent, so restarts are safe.
+Render generates `MASTER_ENCRYPTION_KEY` and `API_KEY`; neither is in the
+repo.
+
+Live feed: `https://cambrian.onrender.com/public/live`. The site reads it
+when `NEXT_PUBLIC_LIVE_FEED_URL` is set on the Vercel project.
+
+Free-tier limits (render.com/docs/free, Nov 29, 2026):
+
+- **Sleep:** the service sleeps after 15 minutes without inbound
+  requests and takes about a minute to wake. While asleep the agents do
+  not tick. Set the repo variable `CAMBRIAN_HEALTH_URL` to
+  `https://cambrian.onrender.com/healthz` to have
+  `.github/workflows/keep-awake.yml` keep it up 16 hours a day (scheduled
+  workflows only run from the default branch).
+- **Hours:** 750 free instance hours a month per workspace, shared by
+  every free web service in it. Round the clock would use all of them.
+- **Postgres:** the free database expires 30 days after creation, then
+  has a 14-day grace period before deletion. Upgrade it or recreate it
+  before then; the start command re-seeds a new one.
+- **Key Value:** nothing persists across restarts. The swarm only uses it
+  for pub/sub and the kill switch, so a restart clears a set kill switch.
+- **Traffic:** Render may suspend a free service with unusually high
+  outbound traffic. `MONITOR_INTERVAL=60s` keeps it at one quote per
+  agent per minute.
+
+To add Claude, set `ANTHROPIC_API_KEY` on the service's Environment page.
+
+## Paid: Railway
+
+### Cost
 
 | Item | Monthly | Notes |
 |---|---|---|
@@ -20,7 +56,7 @@ liquidations mostly go to faster bots.
 So about $10 a month, or about four months inside a $50 budget. Prices
 are from the providers' pages on Nov 28, 2026; check them before signing up.
 
-## Steps
+### Steps
 
 1. Create a Railway project from this GitHub repo. `railway.json` builds the
    Dockerfile and health-checks `/healthz`.
