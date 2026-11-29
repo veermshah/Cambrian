@@ -5,6 +5,8 @@
 package config
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"strconv"
@@ -102,9 +104,11 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid NETWORK %q: must be devnet, %s or mainnet", cfg.Network, NetworkMainnetReadOnly)
 	}
 
-	if len(cfg.MasterEncryptionKey) != 64 {
-		return nil, fmt.Errorf("MASTER_ENCRYPTION_KEY must be 64 hex chars (32 bytes), got %d chars", len(cfg.MasterEncryptionKey))
+	key, err := normalizeMasterKey(cfg.MasterEncryptionKey)
+	if err != nil {
+		return nil, err
 	}
+	cfg.MasterEncryptionKey = key
 
 	cfg.DatabasePoolURL = os.Getenv("DATABASE_POOL_URL")
 	if cfg.DatabasePoolURL == "" {
@@ -146,4 +150,17 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// normalizeMasterKey accepts the 32-byte master key as 64 hex chars or
+// as standard base64 (the form hosts like Render generate), and returns
+// it as hex, which is what every consumer decodes.
+func normalizeMasterKey(v string) (string, error) {
+	if b, err := hex.DecodeString(v); err == nil && len(b) == 32 {
+		return v, nil
+	}
+	if b, err := base64.StdEncoding.DecodeString(v); err == nil && len(b) == 32 {
+		return hex.EncodeToString(b), nil
+	}
+	return "", fmt.Errorf("MASTER_ENCRYPTION_KEY must be 32 bytes as 64 hex chars or base64, got %d chars", len(v))
 }
