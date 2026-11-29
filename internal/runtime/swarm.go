@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/veermshah/cambrian/internal/chain"
+	"strings"
 	"sync"
 	"time"
 
@@ -126,6 +127,11 @@ func (s *SwarmRuntime) LoadAndStart(ctx context.Context) (int, error) {
 	}
 	started := 0
 	for _, row := range rows {
+		// The root treasury rows hold capital for spawning; they are not
+		// strategists and have no runnable genome.
+		if strings.HasPrefix(row.Name, "root_treasury_") {
+			continue
+		}
 		if err := s.startFromRow(ctx, row); err != nil {
 			s.log.Warnw("swarm_start_agent_failed",
 				"agent_id", row.ID, "error", err)

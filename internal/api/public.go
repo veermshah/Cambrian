@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -78,13 +79,23 @@ func (s *Server) getPublicLive(c *gin.Context) {
 		UpdatedAt: time.Now().UTC(),
 		Equity:    snap.EquityCurve,
 		Totals: PublicTotals{
-			Agents: len(agents), Funded: snap.FundedAgents, Shadow: snap.ShadowAgents,
 			LLMSpendUSD: snap.MonthlySpendUSD,
 		},
 		Leaderboard: []PublicAgent{},
 		Deaths:      []PublicDeath{},
 	}
 	for _, a := range agents {
+		// The root treasury rows are capital pools, not agents.
+		if strings.HasPrefix(a.Name, "root_treasury_") {
+			continue
+		}
+		out.Totals.Agents++
+		switch a.NodeClass {
+		case "funded":
+			out.Totals.Funded++
+		case "shadow":
+			out.Totals.Shadow++
+		}
 		if a.Status == "dead" {
 			out.Totals.Dead++
 		} else {

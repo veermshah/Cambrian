@@ -1,0 +1,30 @@
+# Keeps a free-tier host (Render spins services down after 15 idle
+# minutes) awake during the busiest hours, so the live swarm keeps
+# evolving and the site's live panel loads instantly.
+#
+# Opt-in: set the repository variable CAMBRIAN_HEALTH_URL to the
+# service's /healthz URL. Unset, every run is a no-op.
+#
+# Hours: 12:00 to 03:59 UTC (16h a day, about 500h a month), which leaves
+# part of Render's 750 free hours for other free services in the same
+# workspace. Scheduled workflows only run from the default branch.
+name: keep-awake
+
+on:
+  schedule:
+    - cron: "*/10 0-3,12-23 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping health endpoint
+        env:
+          URL: ${{ vars.CAMBRIAN_HEALTH_URL }}
+        run: |
+          if [ -z "$URL" ]; then echo "CAMBRIAN_HEALTH_URL not set, skipping"; exit 0; fi
+          curl -fsS --max-time 120 --retry 2 "$URL" -o /dev/null && echo ok

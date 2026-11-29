@@ -422,7 +422,10 @@ func (b *BaseClient) GetYieldRates(ctx context.Context, protocols []string) ([]Y
 			}
 			out = append(out, rates...)
 		default:
-			return nil, fmt.Errorf("base: unknown yield protocol %q", p)
+			// Protocols that live on another chain (kamino, marginfi)
+			// arrive here when a cross-chain genome asks every chain for
+			// its full allow-list; Base simply has no rate for them.
+			continue
 		}
 	}
 	return out, nil

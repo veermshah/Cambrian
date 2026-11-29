@@ -80,6 +80,9 @@ func run() error {
 		return fmt.Errorf("migrations: %w", err)
 	}
 	log.Info("swarm.boot.migrations_ok")
+	if os.Getenv("MIGRATE_ONLY") == "1" {
+		return nil
+	}
 
 	// 2) DB pool.
 	pool, err := db.NewPool(bootCtx, cfg.DatabasePoolURL)
@@ -184,6 +187,9 @@ func run() error {
 		Bus:     rdb,
 		Log:     loggerAdapter{log: log},
 		Breaker: breaker,
+		// MONITOR_INTERVAL slows the fast loop on hosts that limit
+		// outbound traffic (default 30s per agent).
+		MonitorInterval: envDuration("MONITOR_INTERVAL", 0),
 	})
 	if err != nil {
 		return fmt.Errorf("swarm runtime: %w", err)
@@ -586,4 +592,14 @@ func envFloat(name string, def float64) float64 {
 		return def
 	}
 	return f
+}
+
+// envDuration reads a Go duration env var, returning def when unset or
+// invalid.
+func envDuration(name string, def time.Duration) time.Duration {
+	d, err := time.ParseDuration(os.Getenv(name))
+	if err != nil {
+		return def
+	}
+	return d
 }
