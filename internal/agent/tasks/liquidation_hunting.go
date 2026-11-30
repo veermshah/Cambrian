@@ -112,9 +112,9 @@ func (l *LiquidationHunting) RunTick(ctx context.Context) ([]Trade, error) {
 	wallet := l.deps.Wallets[l.cfg.Chain]
 
 	var (
-		out      []Trade
-		atRisk   []chain.LendingPosition
-		lastErr  error
+		out     []Trade
+		atRisk  []chain.LendingPosition
+		lastErr error
 	)
 
 	for _, proto := range l.cfg.Protocols {
@@ -148,6 +148,32 @@ func (l *LiquidationHunting) RunTick(ctx context.Context) ([]Trade, error) {
 			l.dailyAttempt++
 			l.totalAttempt++
 			res, err := client.ExecuteLiquidation(ctx, &pos, wallet)
+			if errors.Is(err, chain.ErrReadOnly) {
+				// Read-only mainnet: record a paper liquidation at its
+				// expected value. Real liquidations are a race against
+				// professional bots, so the paper trade books only
+				// paperCaptureShare of the bonus.
+				l.dailyCount++
+				out = append(out, Trade{
+					Chain:        pos.Chain,
+					TradeType:    "liquidation",
+					TokenPair:    pos.CollateralAsset + "/" + pos.DebtAsset,
+					DEX:          pos.Protocol,
+					AmountIn:     collateralUSD,
+					AmountOut:    collateralUSD + estProfit*paperCaptureShare,
+					PnL:          estProfit * paperCaptureShare,
+					IsPaperTrade: true,
+					ExecutedAt:   now,
+					Metadata: map[string]interface{}{
+						"protocol":           pos.Protocol,
+						"owner":              pos.Owner,
+						"health_factor":      pos.HealthFactor,
+						"full_bonus_usd":     estProfit,
+						"capture_assumption": paperCaptureShare,
+					},
+				})
+				continue
+			}
 			if err != nil || res == nil || !res.Success {
 				if err != nil {
 					lastErr = fmt.Errorf("liquidation_hunting: ExecuteLiquidation: %w", err)
@@ -320,16 +346,25 @@ var liquidationHuntingDeps atomic.Pointer[LiquidationHuntingDeps]
 // SetLiquidationHuntingDeps wires the runtime's chain clients into the
 // task factory. The runtime (chunk 14) calls this before booting any
 // liquidation_hunting agent. Tests construct via NewLiquidationHunting.
+// paperCaptureShare is the share of a liquidation bonus a paper trade
+// books in read-only mode: most real liquidations go to faster bots.
+const paperCaptureShare = 0.1
+
 func SetLiquidationHuntingDeps(d LiquidationHuntingDeps) {
 	cp := d
 	liquidationHuntingDeps.Store(&cp)
 }
 
-func liquidationHuntingFactory(_ context.Context, raw json.RawMessage) (Task, error) {
-	d := liquidationHuntingDeps.Load()
-	if d == nil {
+func liquidationHuntingFactory(ctx context.Context, raw json.RawMessage) (Task, error) {
+	shared := liquidationHuntingDeps.Load()
+	if shared == nil {
 		return nil, errors.New("liquidation_hunting: SetLiquidationHuntingDeps not called")
 	}
+	dc := *shared
+	if w := walletsFrom(ctx); w != nil {
+		dc.Wallets = w
+	}
+	d := &dc
 	var cfg LiquidationHuntingConfig
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &cfg); err != nil {

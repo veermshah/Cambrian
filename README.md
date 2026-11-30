@@ -14,6 +14,142 @@ bull/bear review, and a backtest before they get capital.
 The system targets **devnet / testnet only** (Solana devnet, Base Sepolia).
 Mainnet is gated behind the validation suite described below.
 
+![A recorded run: the family tree grows epoch by epoch, lineages branch and die, and each death leaves a postmortem](docs/demo.gif)
+
+**Watch a run at [cambrian-phi.vercel.app](https://cambrian-phi.vercel.app).** The showcase site in [`site/`](site/) replays recorded runs:
+the family tree growing and dying back, the leaderboard, each agent's
+strategist reasoning, every offspring proposal with its review and
+backtest, and the sealed holdout at the end. It is a static Next.js export
+and needs no backend.
+
+## Ways to run it
+
+| Mode | Cost | What it proves | Guide |
+|---|---|---|---|
+| Simulator, offline brain | free | the full evolutionary loop, deterministic per seed | `make sim` |
+| Simulator, Claude brain | a few dollars of API credit, capped | every decision, review and obituary written by Claude | `make sim` with a key, or the **Record a Claude run** GitHub Action |
+| Live swarm on devnet | free | real RPC reads on Solana devnet and Base Sepolia, epochs, breeding and deaths | [docs/run-on-your-mac.md](docs/run-on-your-mac.md) |
+| Live swarm, read-only mainnet | about $10 a month hosted | real mainnet prices and lending books, paper trades, a public live feed | [docs/deploy.md](docs/deploy.md) |
+| Real money | not enabled | see what is in place and what is left | [docs/mainnet-readiness.md](docs/mainnet-readiness.md) |
+
+## Ask Claude about the swarm (MCP)
+
+`cmd/cambrian-mcp` is an MCP server on the official Go SDK. Point Claude Code
+or Claude Desktop at it and ask questions in plain words: "why did
+Hallucigenia major die?", "show the lineage of the best agent", "which gate
+rejects the most offspring?". It reads recorded runs offline, or the live
+swarm's API with `-live`.
+
+```sh
+make mcp
+claude mcp add cambrian -- "$PWD/bin/cambrian-mcp" -runs "$PWD/site/public/runs"
+```
+
+Nine read-only tools: `list_runs`, `run_summary`, `leaderboard`, `get_agent`,
+`why_did_it_die`, `lineage`, `proposal_trail`, `compare_agents` and
+`recent_events`. Details in [docs/mcp.md](docs/mcp.md).
+
+## How evolution works
+
+1. **Parent selection.** Parents are drawn by clade-metaproductivity
+   Thompson sampling, from the Huxley-Gödel Machine: an agent is scored by
+   how well its whole subtree of descendants has done, not only by its own
+   P&L, so lineages that keep producing good children get explored.
+2. **Variation.** Mutation and crossover over the whole genome: task
+   config, chain, model, strategist prompt, bandit policies and learned
+   rules. With a Claude key, a reflective mutation step (from GEPA) reads
+   the parent's recent decisions and postmortems and rewrites its prompt.
+3. **Gates.** A child must pass a novelty check (no near-duplicates of the
+   archive), an LLM quality check, an adversarial bull/bear review, and a
+   paired backtest against its parent that rejects significantly worse
+   children (z < -1).
+4. **Archive.** Elites live in a MAP-Elites grid keyed by task, chain and
+   model, so the swarm keeps diverse specialists instead of one winner.
+5. **Death.** Agents are killed on drawdown or losing streaks (unless their
+   lifetime P&L is still positive), and each death writes a postmortem
+   lesson that descendants inherit.
+6. **Sealed holdout.** After the run, archive elites and the original seeds
+   trade the same final market window that no agent ever saw, at equal
+   headcount and capital.
+
+## Claude as the brain
+
+Strategists, the orchestrator and offspring reviews all run on Claude
+through the official Go SDK. Set one key and every agent uses it:
+
+```sh
+ANTHROPIC_API_KEY=sk-ant-...      # never commit this
+ORCHESTRATOR_MODEL=claude-opus-5-5
+LLM_SPEND_CAP_USD=90              # hard stop for the whole process
+LLM_EFFORT=low
+```
+
+- **Model mix by job.** Seed strategists run on `claude-haiku-5-5` for
+  routine calls, a few on `claude-sonnet-5-5`; reviews and the
+  orchestrator use `claude-opus-5-5`. Model choice is part of the genome,
+  so evolution decides whether a bigger brain pays for itself.
+- **Prompt caching.** The strategist contract and genome prompt are sent as
+  a cached system block, so repeat calls bill cached input at a fraction
+  of the price.
+- **Cost tracking.** Every call is priced from its token usage (fresh,
+  cache write and cache read) and charged to the agent's own ledger.
+- **Spend cap.** `LLM_SPEND_CAP_USD` stops all LLM calls once reached;
+  trading continues on the deterministic loop.
+- **No key, still runs.** Without a key, agents boot and trade on their
+  fast loop and strategist cycles log that the model is unavailable.
+
+A Claude Max plan includes monthly API credit: claim it in claude.ai under
+Settings > Billing, link it to a Claude Console organization, create a key
+there, and set a workspace spend limit in the Console as a second guard.
+
+### Record a Claude run for the site
+
+Add the key as a repository secret named `ANTHROPIC_API_KEY` (Settings >
+Secrets and variables > Actions), then run **Record a Claude run** from the
+Actions tab. It runs the simulator with Claude under a spend cap (default
+$10) and opens a pull request with the run; merging it publishes the run on
+the site. The workflow appears in the Actions tab once it is on the default
+branch.
+
+## Simulator
+
+`cmd/sim` runs the full evolutionary loop over a synthetic,
+regime-switching market (bull, bear, crash, chop, recovery) with shared
+chains, so agents compete for the same liquidations. It is deterministic
+for a given seed and writes a run bundle the site renders.
+
+```sh
+make sim                                    # seed 7, offline brain
+go run ./cmd/sim -seed 3 -brain claude -budget 5   # real Claude calls, capped at $5
+```
+
+`-brain offline` uses a labelled, deterministic stand-in for the LLM so
+runs cost nothing; `-brain claude` uses your key and stops at `-budget`.
+
+### Results so far
+
+With the offline brain, across seeds 1 to 8 (seed 7 picked as the default
+before any results), evolved elites beat the original seeds on the sealed
+10-day holdout in 4 of 8 runs. In the default seed 7 run the seeds won:
+evolved mean +$6.39 against seeds +$10.37 per $1,000 agent, with
+buy-and-hold at -$0.14. So far evolution reliably finds strategies that
+survive and beat holding, but not yet ones that beat their hand-written
+ancestors out of sample. Runs with the Claude brain are the next test.
+
+## Research behind the changes
+
+| Idea | Source | Status |
+|---|---|---|
+| Clade-metaproductivity parent selection | Huxley-Gödel Machine, [arXiv 2510.21614](https://arxiv.org/abs/2510.21614) | Adopted |
+| Novelty rejection of near-duplicate children | ShinkaEvolve, [arXiv 2509.19349](https://arxiv.org/abs/2509.19349) | Adopted (its LLM-mutator bandit skipped) |
+| Significance-gated archive, sealed holdout | Gated semantic MAP-Elites, [HF papers 2607.13683](https://huggingface.co/papers/2607.13683) | Adopted |
+| Reflective prompt mutation | GEPA, [arXiv 2507.19457](https://arxiv.org/abs/2507.19457) | Adopted when a Claude key is set |
+| Lessons from failures, inherited | ReasoningBank-style postmortems | Adopted |
+| Agents competing on a shared market | Digital Red Queen, [arXiv 2601.03335](https://arxiv.org/abs/2601.03335) | Partly: shared liquidation book |
+| Helpful/harmful counters on playbook items | ACE, [arXiv 2510.04618](https://arxiv.org/abs/2510.04618) | Not yet |
+| Harness matters more than the model | LiveTradeBench [arXiv 2511.03628](https://arxiv.org/abs/2511.03628), Agent Market Arena [arXiv 2510.11695](https://arxiv.org/abs/2510.11695) | Shapes the design: the model is one gene among many |
+| A2A protocol, Solana Agent Kit, x402, agentic wallets | various | Skipped: no testnet path or not a fit for a Go single binary |
+
 ## Architecture
 
 ```mermaid
@@ -59,12 +195,17 @@ flowchart LR
 | `cmd/init-treasury` | Creates the root Solana and Base treasury wallets (keys encrypted at rest). Idempotent. |
 | `cmd/devnet-fund` | Airdrops devnet SOL to the treasury; prints Base Sepolia faucet instructions. |
 | `cmd/seed-nodes` | Inserts the first generation of agents from `seed.yaml`. Idempotent. |
+| `cmd/sim` | Runs the evolutionary loop over a simulated market and writes a run bundle for the site. |
+| `cmd/cambrian-mcp` | MCP server so Claude can question runs and the live swarm. |
+| `cmd/killswitch` | Halts or resumes all trading in a running swarm. |
 | `internal/agent` | Genome model and validation, Thompson-sampling `TickBandit`, LLM strategist contract, learned rules with confidence and eviction. |
 | `internal/agent/tasks` | The four strategies behind a common `Task` interface and a hot-reloadable registry. |
 | `internal/runtime` | `SwarmRuntime`, per-agent `NodeRunner` (monitor + strategist loops), shared LLM scheduler, shadow-node hibernation, global circuit breaker. |
 | `internal/orchestrator` | Per-epoch flow: settle ledgers, deterministic kill/pause, offspring pipeline (solvency, quality, adversarial, backtest), mutation and crossover, profit sweeps, monthly budget fallback ladder, postmortems, diversity scoring. |
 | `internal/chain` | `ChainClient` interface with Solana and Base implementations, DEX and lending adapters, shared price cache. |
-| `internal/llm` | Anthropic and OpenAI clients, model registry, per-call cost accounting, fake client for tests. |
+| `internal/llm` | Claude client on the official Anthropic Go SDK (prompt caching, effort, server-side fallback), optional OpenAI client, model registry, per-call cost accounting and spend cap, fake client for tests. |
+| `internal/sim` | Regime-switching market generator, shared simulated chains, run recorder and the bundle schema the site reads. |
+| `site/` | Next.js static showcase that replays recorded runs. |
 | `internal/intelligence` | Typed Redis pub/sub for agent signals, per-agent signal accuracy (agents that are right get more weight), market knowledge graph with decay and contradiction handling. |
 | `internal/backtesting` | Price history collector and a replay engine over a mock chain. |
 | `internal/security` | AES-256-GCM key manager, log redactor, pre-flight transaction validator with per-chain destination allowlists. |
@@ -117,7 +258,11 @@ set -a; source .env; set +a
 | `REDIS_URL` | yes | `redis://` or `rediss://` (TLS) |
 | `MASTER_ENCRYPTION_KEY` | yes | 64 hex chars; encrypts wallet keys at rest |
 | `API_KEY` | yes | Required in `X-Api-Key` on every API request |
-| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | no | LLM strategists and reviews; LLM paths are skipped when unset |
+| `ANTHROPIC_API_KEY` | no | Claude, the main brain for strategists, reviews and the orchestrator |
+| `OPENAI_API_KEY` | no | Optional fallback models; offered to evolution only when set |
+| `ORCHESTRATOR_MODEL` | no | Model for epoch-level decisions (default `claude-opus-5-5`) |
+| `LLM_SPEND_CAP_USD` | no | Hard cap on LLM spend per process (default 90) |
+| `LLM_EFFORT` | no | Thinking effort for Claude 5.5 models (default `low`) |
 | `HELIUS_DEVNET_URL`, `ALCHEMY_BASE_SEPOLIA_URL` | no | Chain RPCs; defaults to public devnet endpoints |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Alerts and daily digest |
 | `MONTHLY_BUDGET_USD` | no | Spend cap for LLM + infra + RPC (default 100) |
@@ -187,9 +332,9 @@ Postgres-backed tests in `internal/db` run there too.
 
 ## Limitations
 
-- **Not yet run end to end on devnet.** The live acceptance suites (24-hour lifecycle, cross-chain rate scan, adversarial review, backtest-vs-shadow comparison, Telegram delivery) have not been run, so there are no trading results yet.
-- **No dashboard.** The API and WebSocket relay are built for one, but there is no frontend in this repo.
-- `cmd/backtest` is a placeholder; backtests run inside the offspring pipeline only. `docs/api.md` mentions a `cmd/kill-agent` command that does not exist yet.
+- **Live devnet trading is not yet verified.** The swarm boots, starts its agents and serves the API locally, but the live acceptance suites have not run, so there are no on-chain trading results. Testnet nodes paper-trade at mainnet prices, because Jupiter and 1inch only quote mainnet.
+- **Simulated market.** Run bundles come from a synthetic market, not historical data, and the offline brain is a stand-in for Claude.
+- `cmd/backtest` is a placeholder; backtests run inside the offspring pipeline and the simulator. `docs/api.md` mentions a `cmd/kill-agent` command that does not exist yet.
 - Testnet DEX and lending liquidity is thin and unlike mainnet, so devnet P&L will not say much about real-market fitness.
 - Single process: no horizontal scaling or leader election for the epoch cron.
 

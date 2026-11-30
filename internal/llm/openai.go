@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
 
 // OpenAI Chat Completions API (https://platform.openai.com/docs/api-reference/chat).
@@ -16,6 +17,9 @@ import (
 // proposal generation.
 
 const openaiDefaultBaseURL = "https://api.openai.com/v1"
+
+// llmHTTPTimeout bounds one OpenAI completion round-trip.
+const llmHTTPTimeout = 60 * time.Second
 
 // OpenAIClient implements LLMClient against Chat Completions.
 type OpenAIClient struct {

@@ -26,29 +26,29 @@ const (
 // PostmortemInput captures the dead agent's final state the LLM reasons
 // over. Constructed by the parent orchestrator after each kill action.
 type PostmortemInput struct {
-	AgentID     string  `json:"agent_id"`
-	Name        string  `json:"name"`
-	TaskType    string  `json:"task_type"`
-	Chain       string  `json:"chain"`
-	Model       string  `json:"strategist_model"`
-	Generation  int     `json:"generation"`
-	KillReason  string  `json:"kill_reason"`
-	FinalBalanceUSD     float64 `json:"final_balance_usd"`
-	FinalDrawdown       float64 `json:"final_drawdown"`
+	AgentID              string  `json:"agent_id"`
+	Name                 string  `json:"name"`
+	TaskType             string  `json:"task_type"`
+	Chain                string  `json:"chain"`
+	Model                string  `json:"strategist_model"`
+	Generation           int     `json:"generation"`
+	KillReason           string  `json:"kill_reason"`
+	FinalBalanceUSD      float64 `json:"final_balance_usd"`
+	FinalDrawdown        float64 `json:"final_drawdown"`
 	LifetimeNetProfitUSD float64 `json:"lifetime_net_profit_usd"`
-	LifetimeLLMCostUSD  float64 `json:"lifetime_llm_cost_usd"`
-	EpochsLived         int     `json:"epochs_lived"`
-	LastStrategistNote  string  `json:"last_strategist_note"`
+	LifetimeLLMCostUSD   float64 `json:"lifetime_llm_cost_usd"`
+	EpochsLived          int     `json:"epochs_lived"`
+	LastStrategistNote   string  `json:"last_strategist_note"`
 }
 
 // PostmortemResult is the structured output returned to the caller and
 // persisted to the `postmortems` table.
 type PostmortemResult struct {
-	Category   LessonCategory
-	Summary    string
-	Diagnosis  string
-	CostUSD    float64
-	ModelUsed  string
+	Category                  LessonCategory
+	Summary                   string
+	Diagnosis                 string
+	CostUSD                   float64
+	ModelUsed                 string
 	InputTokens, OutputTokens int
 }
 

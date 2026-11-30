@@ -132,11 +132,11 @@ type fakeStore struct {
 	decErr    error
 	beatErr   error
 
-	statusByID    map[string]string
-	classByID     map[string]string
-	reasonByID    map[string]string
-	insertedRows  []db.Agent
-	activeAgents  []db.Agent
+	statusByID   map[string]string
+	classByID    map[string]string
+	reasonByID   map[string]string
+	insertedRows []db.Agent
+	activeAgents []db.Agent
 }
 
 func newFakeStore() *fakeStore {

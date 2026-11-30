@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/llm"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,6 +37,7 @@ var ErrAgentNotFound = errors.New("db: agent not found")
 // owns serialization — keeps internal/db from importing the genome package.
 type Agent struct {
 	ID                        string
+	ParentID                  string // empty ⇒ NULL (seed / treasury nodes)
 	Name                      string
 	Chain                     string
 	WalletAddress             string
@@ -97,6 +99,19 @@ type StrategistDecision struct {
 	CostUSD                    float64
 }
 
+// Lineage represents a row in lineage: how a child agent was derived.
+// EvolutionMethod is "mutation" or "crossover"; SecondParentID is set
+// only for crossover. MutationsApplied is free-form JSON provenance
+// (module inheritance, mutation markers).
+type Lineage struct {
+	ChildID          string
+	ParentID         string
+	SecondParentID   string // empty ⇒ NULL
+	EvolutionMethod  string
+	MutationsApplied json.RawMessage
+	SpawnReasoning   string
+}
+
 // Epoch represents a row in epochs.
 type Epoch struct{}
 
@@ -137,7 +152,7 @@ func (q *Queries) InsertAgent(ctx context.Context, a Agent) (string, error) {
 	}
 	model := a.StrategistModel
 	if model == "" {
-		model = "claude-haiku-4-5-20251001"
+		model = llm.DefaultStrategistModel
 	}
 	interval := a.StrategistIntervalSeconds
 	if interval <= 0 {
@@ -159,14 +174,16 @@ func (q *Queries) InsertAgent(ctx context.Context, a Agent) (string, error) {
             strategist_model, strategist_interval_seconds,
             bandit_policies, learned_rules,
             sleep_schedule, reproduction_policy, cost_policy, communication_policy,
-            node_class, generation, lineage_depth, capital_allocated
+            node_class, generation, lineage_depth, capital_allocated,
+            parent_id
         ) VALUES (
             $1, $2, $3, $4,
             $5, $6, $7,
             $8, $9,
             $10, $11,
             $12, $13, $14, $15,
-            $16, $17, $18, $19
+            $16, $17, $18, $19,
+            $20
         )
         RETURNING id
     `
@@ -179,6 +196,7 @@ func (q *Queries) InsertAgent(ctx context.Context, a Agent) (string, error) {
 		bandits, learned,
 		sleep, repro, cost, comms,
 		nodeClass, a.Generation, a.LineageDepth, a.CapitalAllocated,
+		nullableUUID(a.ParentID),
 	).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("db: insert agent %q: %w", a.Name, err)
@@ -192,7 +210,8 @@ func (q *Queries) InsertAgent(ctx context.Context, a Agent) (string, error) {
 func (q *Queries) GetAgentByName(ctx context.Context, name string) (Agent, error) {
 	const stmt = `
         SELECT id, name, chain, wallet_address, wallet_key_encrypted,
-               task_type, node_class, generation, lineage_depth
+               task_type, node_class, generation, lineage_depth,
+               COALESCE(parent_id::text, '')
         FROM agents
         WHERE name = $1
         LIMIT 1
@@ -200,7 +219,7 @@ func (q *Queries) GetAgentByName(ctx context.Context, name string) (Agent, error
 	var a Agent
 	err := q.pool.QueryRow(ctx, stmt, name).Scan(
 		&a.ID, &a.Name, &a.Chain, &a.WalletAddress, &a.WalletKeyEncrypted,
-		&a.TaskType, &a.NodeClass, &a.Generation, &a.LineageDepth,
+		&a.TaskType, &a.NodeClass, &a.Generation, &a.LineageDepth, &a.ParentID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Agent{}, ErrAgentNotFound
@@ -256,6 +275,32 @@ func nullableUUID(s string) interface{} {
 		return nil
 	}
 	return s
+}
+
+// InsertLineage records how a child was derived. Called by the
+// offspring materializer right after InsertAgent for the child.
+func (q *Queries) InsertLineage(ctx context.Context, l Lineage) error {
+	if l.ChildID == "" || l.ParentID == "" {
+		return errors.New("db: lineage requires child_id and parent_id")
+	}
+	method := l.EvolutionMethod
+	if method == "" {
+		method = "mutation"
+	}
+	const stmt = `
+        INSERT INTO lineage (
+            child_id, parent_id, second_parent_id,
+            evolution_method, mutations_applied, spawn_reasoning
+        ) VALUES ($1, $2, $3, $4, $5, $6)
+    `
+	_, err := q.pool.Exec(ctx, stmt,
+		l.ChildID, l.ParentID, nullableUUID(l.SecondParentID),
+		method, defaultJSON(l.MutationsApplied, "{}"), nullableText(l.SpawnReasoning),
+	)
+	if err != nil {
+		return fmt.Errorf("db: insert lineage for %s: %w", l.ChildID, err)
+	}
+	return nil
 }
 
 func (q *Queries) GetAgent(ctx context.Context, id string) (Agent, error) {

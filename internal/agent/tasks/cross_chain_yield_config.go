@@ -37,7 +37,7 @@ const (
 	minYieldDiffBpsCeil    = 5000.0
 	maxSingleProtocolFloor = 0.05
 	maxSingleProtocolCeil  = 1.0
-	rebalanceIntervalFloor = 60      // 1 min
+	rebalanceIntervalFloor = 60 // 1 min
 	rebalanceIntervalCeil  = 7 * 24 * 3600
 	bridgeCostFloor        = 0.0
 	bridgeCostCeil         = 10000.0

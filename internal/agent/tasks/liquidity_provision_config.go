@@ -11,11 +11,11 @@ import (
 //
 // Units:
 //   - RangeWidthPct:         fraction in (0, 1] — total width of the band
-//                            as a fraction of the band's center price
-//                            (0.10 = ±5 % around center).
+//     as a fraction of the band's center price
+//     (0.10 = ±5 % around center).
 //   - RebalanceThresholdPct: fraction in (0, 1] — how far the spot price
-//                            must drift from band center before we
-//                            rebalance (0.03 = ±3 %).
+//     must drift from band center before we
+//     rebalance (0.03 = ±3 %).
 //   - CheckIntervalSecs:     seconds between spot-price polls.
 type LiquidityProvisionConfig struct {
 	Chain                 string  `json:"chain"`
@@ -27,17 +27,23 @@ type LiquidityProvisionConfig struct {
 	CheckIntervalSecs     float64 `json:"check_interval_secs"`
 	MaxDrawdownPct        float64 `json:"max_drawdown_pct"`
 	MinCapitalToOperate   float64 `json:"min_capital_to_operate"`
+	// EstimatedDailyTurnover is pool volume / TVL per day for a
+	// full-range position. Fee income while in range is
+	// value × fee tier × turnover × concentration, where concentration
+	// is 1/RangeWidthPct (capped at 20x): a narrow band earns more per
+	// dollar but drops out of range and rebalances more often.
+	EstimatedDailyTurnover float64 `json:"estimated_daily_turnover"`
 }
 
 // Clamp envelopes shared by Validate (refuses out-of-range at boot) and
 // ApplyAdjustments (clamps live updates).
 const (
-	rangeWidthFloor       = 0.005 // 0.5 %
-	rangeWidthCeil        = 1.0
-	rebalanceThreshFloor  = 0.001 // 0.1 %
-	rebalanceThreshCeil   = 0.5
-	lpCheckIntervalFloor  = 5.0
-	lpCheckIntervalCeil   = 3600.0
+	rangeWidthFloor      = 0.005 // 0.5 %
+	rangeWidthCeil       = 1.0
+	rebalanceThreshFloor = 0.001 // 0.1 %
+	rebalanceThreshCeil  = 0.5
+	lpCheckIntervalFloor = 5.0
+	lpCheckIntervalCeil  = 3600.0
 )
 
 func (c *LiquidityProvisionConfig) applyDefaults() {
@@ -49,6 +55,9 @@ func (c *LiquidityProvisionConfig) applyDefaults() {
 	}
 	if c.CheckIntervalSecs == 0 {
 		c.CheckIntervalSecs = 60
+	}
+	if c.EstimatedDailyTurnover == 0 {
+		c.EstimatedDailyTurnover = 0.10
 	}
 }
 

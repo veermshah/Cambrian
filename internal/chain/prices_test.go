@@ -346,9 +346,9 @@ func TestCacheKey(t *testing.T) {
 
 func TestSplitCacheKey(t *testing.T) {
 	tests := []struct {
-		in      string
-		c, p    string
-		wantOk  bool
+		in     string
+		c, p   string
+		wantOk bool
 	}{
 		{"solana|USDC/SOL", "solana", "USDC/SOL", true},
 		{"base|USDC-ETH", "base", "USDC-ETH", true},

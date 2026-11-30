@@ -27,8 +27,8 @@ import (
 //
 // Mainnet is disabled until the launch chunk flips the gate; until then the
 // factory only accepts "sepolia". 1inch does not deploy on testnets, so on
-// Sepolia GetQuote returns the aggregator error verbatim — the strategist
-// gates on it rather than masking it.
+// Sepolia GetQuote prices known symbols (ETH, WETH, USDC) on mainnet, and
+// returns the aggregator error verbatim for any other token.
 
 const (
 	baseChainIDMainnet uint64 = 8453
@@ -63,18 +63,37 @@ func init() {
 	Register("base", baseFactory)
 }
 
+// baseSepoliaPublicRPC is Base's public, rate-limited Sepolia endpoint,
+// used when ALCHEMY_BASE_SEPOLIA_URL is unset.
+const baseSepoliaPublicRPC = "https://sepolia.base.org"
+
+// baseMainnetPublicRPC is Base's public, rate-limited mainnet endpoint,
+// used in read-only mainnet mode when no RPC URL is set.
+const baseMainnetPublicRPC = "https://mainnet.base.org"
+
 func baseFactory(cfg Config) (ChainClient, error) {
 	if cfg.Network == "mainnet" {
 		return nil, errors.New("base: mainnet disabled")
 	}
-	if cfg.Network == "" {
+	// The swarm names its test network "devnet" (config.NETWORK); on
+	// Base that is Sepolia. Rejecting "devnet" here meant cmd/swarm could
+	// never boot.
+	if cfg.Network == "" || cfg.Network == "devnet" {
 		cfg.Network = "sepolia"
 	}
-	if cfg.Network != "sepolia" {
-		return nil, fmt.Errorf("base: unsupported network %q (only sepolia until launch)", cfg.Network)
+	readOnlyMainnet := cfg.Network == NetworkMainnetReadOnly
+	if cfg.Network != "sepolia" && !readOnlyMainnet {
+		return nil, fmt.Errorf("base: unsupported network %q (sepolia, or %s)", cfg.Network, NetworkMainnetReadOnly)
 	}
+	chainID := baseChainIDSepolia
 	if cfg.RPCURL == "" {
-		return nil, errors.New("base: RPCURL required")
+		cfg.RPCURL = baseSepoliaPublicRPC
+		if readOnlyMainnet {
+			cfg.RPCURL = baseMainnetPublicRPC
+		}
+	}
+	if readOnlyMainnet {
+		chainID = baseChainIDMainnet
 	}
 	cli, err := ethclient.DialContext(context.Background(), cfg.RPCURL)
 	if err != nil {
@@ -82,7 +101,7 @@ func baseFactory(cfg Config) (ChainClient, error) {
 	}
 	c := &BaseClient{
 		network:    cfg.Network,
-		chainID:    baseChainIDSepolia,
+		chainID:    chainID,
 		rpc:        cli,
 		rpcURL:     cfg.RPCURL,
 		aggregator: newAggregatorClient(cfg.Extra),
@@ -106,6 +125,10 @@ func baseFactory(cfg Config) (ChainClient, error) {
 	c.decCache[strings.ToLower(nativeETHAddress)] = 18
 	c.decCache["0x036cbd53842c5426634e7929541ec2318f3dcf7e"] = 6  // Sepolia USDC
 	c.decCache["0x4200000000000000000000000000000000000006"] = 18 // Base WETH (predeploy)
+	c.decCache["0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"] = 6  // Base mainnet USDC
+	if readOnlyMainnet {
+		return readOnlyFor(c, cfg.Extra), nil
+	}
 	return c, nil
 }
 
@@ -154,27 +177,47 @@ func (b *BaseClient) GetTokenBalance(ctx context.Context, address, tokenAddr str
 }
 
 func (b *BaseClient) GetQuote(ctx context.Context, tokenIn, tokenOut string, amount float64) (*Quote, error) {
-	decIn, err := b.decimalsFor(ctx, tokenIn)
-	if err != nil {
-		return nil, err
+	// Symbols resolve to mainnet addresses and are priced on mainnet:
+	// 1inch has no testnet deployment, so a Sepolia node paper-trades at
+	// mainnet prices. Raw addresses keep the node's own chain.
+	quoteChain := b.chainID
+	inAddr, decIn, inSym := resolveBaseToken(tokenIn)
+	outAddr, decOut, outSym := resolveBaseToken(tokenOut)
+	if inSym && outSym {
+		quoteChain = baseChainIDMainnet
+	} else {
+		var err error
+		if decIn, err = b.decimalsFor(ctx, tokenIn); err != nil {
+			return nil, err
+		}
+		if decOut, err = b.decimalsFor(ctx, tokenOut); err != nil {
+			return nil, err
+		}
 	}
-	decOut, err := b.decimalsFor(ctx, tokenOut)
-	if err != nil {
-		return nil, err
-	}
+	tokenIn, tokenOut = inAddr, outAddr
 	atomic := floatToAtomic(amount, decIn)
-	parsed, raw, err := b.aggregator.oneInchGetQuote(ctx, b.chainID, tokenIn, tokenOut, atomic.String())
-	if err != nil {
-		return nil, err
+	dex := "1inch"
+	var dstAmount string
+	parsed, raw, err := b.aggregator.oneInchGetQuote(ctx, quoteChain, tokenIn, tokenOut, atomic.String())
+	if err == nil {
+		dstAmount = parsed.DstAmount
+	} else {
+		// 1inch needs an API key; ParaSwap's price API does not. Fall
+		// back so a node without a 1inch key still sees prices.
+		pq, praw, perr := b.aggregator.paraswapGetQuoteDec(ctx, quoteChain, tokenIn, tokenOut, atomic.String(), int(decIn), int(decOut))
+		if perr != nil {
+			return nil, fmt.Errorf("base: quote: %w (paraswap fallback: %v)", err, perr)
+		}
+		dex, dstAmount, raw = "paraswap", pq.PriceRoute.DestAmount, praw
 	}
-	dst, ok := new(big.Int).SetString(parsed.DstAmount, 10)
+	dst, ok := new(big.Int).SetString(dstAmount, 10)
 	if !ok {
-		return nil, fmt.Errorf("base: quote: bad dstAmount %q", parsed.DstAmount)
+		return nil, fmt.Errorf("base: quote: bad dstAmount %q", dstAmount)
 	}
 	out := atomicToFloat(dst, decOut)
 	q := &Quote{
 		Chain:       "base",
-		DEX:         "1inch",
+		DEX:         dex,
 		TokenIn:     tokenIn,
 		TokenOut:    tokenOut,
 		AmountIn:    amount,
@@ -379,7 +422,10 @@ func (b *BaseClient) GetYieldRates(ctx context.Context, protocols []string) ([]Y
 			}
 			out = append(out, rates...)
 		default:
-			return nil, fmt.Errorf("base: unknown yield protocol %q", p)
+			// Protocols that live on another chain (kamino, marginfi)
+			// arrive here when a cross-chain genome asks every chain for
+			// its full allow-list; Base simply has no rate for them.
+			continue
 		}
 	}
 	return out, nil
@@ -475,4 +521,3 @@ func zeroPriv(priv *ecdsa.PrivateKey) {
 	}
 	priv.D.SetInt64(0)
 }
-

@@ -19,7 +19,7 @@ const redactedValue = "<redacted>"
 // line 499 says no private keys in logs; this is the broadest catch the
 // rest of the codebase can rely on without thinking. Case-insensitive.
 //
-//   ^(.*key|.*secret|.*token|wallet.*|signature)$
+//	^(.*key|.*secret|.*token|wallet.*|signature)$
 //
 // Examples that match: "api_key", "MASTER_KEY", "client_secret",
 // "auth_token", "wallet_address", "wallet_seed", "signature".

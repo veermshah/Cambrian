@@ -72,17 +72,17 @@ func TestMorphoYieldDedupesPerAsset(t *testing.T) {
 				"markets": {
 					"items": [
 						{
-							"uniqueKey": "0xkey1",
+							"marketId": "0xkey1",
 							"loanAsset": {"address": "0xusdc", "symbol": "USDC", "decimals": 6},
 							"state": {"supplyApy": 0.041, "supplyAssetsUsd": 100000}
 						},
 						{
-							"uniqueKey": "0xkey2",
+							"marketId": "0xkey2",
 							"loanAsset": {"address": "0xusdc", "symbol": "USDC", "decimals": 6},
 							"state": {"supplyApy": 0.067, "supplyAssetsUsd": 250000}
 						},
 						{
-							"uniqueKey": "0xkey3",
+							"marketId": "0xkey3",
 							"loanAsset": {"address": "0xweth", "symbol": "WETH", "decimals": 18},
 							"state": {"supplyApy": 0.015, "supplyAssetsUsd": 50000}
 						}

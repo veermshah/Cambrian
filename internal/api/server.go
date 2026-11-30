@@ -40,6 +40,15 @@ type ServerConfig struct {
 	HeartbeatInterval time.Duration
 
 	Logger *zap.Logger
+
+	// PublicFeed exposes GET /public/live without an API key: a compact,
+	// read-only summary (leaderboard, recent deaths, totals) for the
+	// showcase site. It never includes wallet keys, configs or prompts.
+	PublicFeed bool
+
+	// Network is reported in the public feed ("devnet",
+	// "mainnet-readonly", ...).
+	Network string
 }
 
 // Server holds the gin engine and the resources every handler shares.
@@ -212,6 +221,12 @@ func (s *Server) routes() {
 	api.GET("/models", s.listModels)
 	api.GET("/evolution", s.listEvolution)
 	api.GET("/dashboard", s.getDashboardSnapshot)
+
+	if s.cfg.PublicFeed {
+		pub := s.engine.Group("/public")
+		pub.Use(publicCORS())
+		pub.GET("/live", s.getPublicLive)
+	}
 
 	// /healthz is unauthenticated so load balancers don't have to know
 	// the API key — kept out of the /api group on purpose.

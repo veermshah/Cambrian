@@ -43,7 +43,7 @@ func TestAccuracyTracker_BasicCount(t *testing.T) {
 
 func TestAccuracyTracker_RollingWindowEvictsOldObservations(t *testing.T) {
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	tr := NewAccuracyTracker(30*24*time.Hour).withClock(nowAt(now))
+	tr := NewAccuracyTracker(30 * 24 * time.Hour).withClock(nowAt(now))
 
 	// Inside window: 3 correct.
 	for i := 0; i < 3; i++ {
@@ -79,7 +79,7 @@ func TestAccuracyTracker_HandComputedFixture(t *testing.T) {
 	// Spec line 388: 30-day rolling window. Fixture: 10 observations
 	// spread over 30 days, 7 correct → 70% accuracy.
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	tr := NewAccuracyTracker(30*24*time.Hour).withClock(nowAt(now))
+	tr := NewAccuracyTracker(30 * 24 * time.Hour).withClock(nowAt(now))
 	pattern := []bool{true, true, true, false, true, true, false, true, true, false}
 	for i, correct := range pattern {
 		tr.Ingest(SignalOutcome{
@@ -167,7 +167,7 @@ func TestAccuracyTracker_IngestRejectsEmptySource(t *testing.T) {
 
 func TestAccuracyTracker_IngestDropsAlreadyExpired(t *testing.T) {
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	tr := NewAccuracyTracker(30*24*time.Hour).withClock(nowAt(now))
+	tr := NewAccuracyTracker(30 * 24 * time.Hour).withClock(nowAt(now))
 	tr.Ingest(SignalOutcome{
 		SourceAgentID: "agent-A",
 		ObservedAt:    now.Add(-60 * 24 * time.Hour),
@@ -205,7 +205,7 @@ func TestAccuracyTracker_ConcurrentSafe(t *testing.T) {
 func TestAccuracyTracker_WindowAdvancesOverTime(t *testing.T) {
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	clock := now
-	tr := NewAccuracyTracker(30*24*time.Hour).withClock(func() time.Time { return clock })
+	tr := NewAccuracyTracker(30 * 24 * time.Hour).withClock(func() time.Time { return clock })
 
 	// Ingest 5 observations 25 days ago (inside window).
 	for i := 0; i < 5; i++ {

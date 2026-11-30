@@ -12,15 +12,16 @@ import (
 
 // Spec acceptance criterion (chunk 5):
 // "A Sepolia integration test successfully fetches the ETH balance of a
-//  known address. The 1inch quote step is best-effort — 1inch does not
-//  deploy on Sepolia (chain id 84532) and returns 'Chain id is not
-//  supported'; the test surfaces that error rather than failing."
+//
+//	known address. The 1inch quote step is best-effort — 1inch does not
+//	deploy on Sepolia (chain id 84532) and returns 'Chain id is not
+//	supported'; the test surfaces that error rather than failing."
 //
 // Gated behind INTEGRATION=1. Required env:
 //
-//   BASE_SEPOLIA_RPC_URL  — Alchemy / Coinbase JSON-RPC endpoint
-//   BASE_PROBE_ADDR       — address to read balance from (any non-zero
-//                           account; the Base bridge contract works)
+//	BASE_SEPOLIA_RPC_URL  — Alchemy / Coinbase JSON-RPC endpoint
+//	BASE_PROBE_ADDR       — address to read balance from (any non-zero
+//	                        account; the Base bridge contract works)
 func TestBaseSepoliaSmoke(t *testing.T) {
 	if os.Getenv("INTEGRATION") != "1" {
 		t.Skip("INTEGRATION=1 not set — skipping live Sepolia smoke")

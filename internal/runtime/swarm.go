@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/chain"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,6 +54,7 @@ type SwarmRuntime struct {
 	monitorInterval    time.Duration
 	heartbeatInterval  time.Duration
 	strategistInterval time.Duration
+	breaker            *CircuitBreaker
 }
 
 // runnerHandle is the per-agent tuple the swarm tracks. cancel stops the
@@ -74,6 +77,10 @@ type SwarmConfig struct {
 	MonitorInterval    time.Duration
 	HeartbeatInterval  time.Duration
 	StrategistInterval time.Duration
+	// Breaker, when set, is checked by every node before each tick; a
+	// tripped breaker (kill switch, loss stop, market crash) halts all
+	// trading without stopping the process.
+	Breaker *CircuitBreaker
 }
 
 // NewSwarm builds an unstarted SwarmRuntime. Run starts the lifecycle
@@ -97,6 +104,7 @@ func NewSwarm(cfg SwarmConfig) (*SwarmRuntime, error) {
 	}
 	return &SwarmRuntime{
 		store:              cfg.Store,
+		breaker:            cfg.Breaker,
 		llms:               cfg.LLMs,
 		scheduler:          cfg.Scheduler,
 		bus:                cfg.Bus,
@@ -119,6 +127,11 @@ func (s *SwarmRuntime) LoadAndStart(ctx context.Context) (int, error) {
 	}
 	started := 0
 	for _, row := range rows {
+		// The root treasury rows hold capital for spawning; they are not
+		// strategists and have no runnable genome.
+		if strings.HasPrefix(row.Name, "root_treasury_") {
+			continue
+		}
 		if err := s.startFromRow(ctx, row); err != nil {
 			s.log.Warnw("swarm_start_agent_failed",
 				"agent_id", row.ID, "error", err)
@@ -211,6 +224,9 @@ func (s *SwarmRuntime) spawnByID(ctx context.Context, agentID string) error {
 	return fmt.Errorf("agent %s not found among active", agentID)
 }
 
+// PaperCapitalUSD is the notional capital a shadow node paper-trades.
+const PaperCapitalUSD = 100.0
+
 // startFromRow builds a Task + Bandit + NodeRunner from the DB row and
 // starts its loops in a background goroutine. Caller-side cancellation
 // happens through stop or stopAll.
@@ -218,13 +234,27 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 	if row.ID == "" {
 		return errors.New("agent row missing id")
 	}
-	task, err := tasks.Build(parent, row.TaskType, row.StrategyConfig)
+	wallet := &chain.Wallet{Chain: row.Chain, Address: row.WalletAddress, KeyEncrypted: row.WalletKeyEncrypted}
+	buildCtx := tasks.WithWallets(parent, map[string]*chain.Wallet{row.Chain: wallet})
+	task, err := tasks.Build(buildCtx, row.TaskType, row.StrategyConfig)
 	if err != nil {
 		return fmt.Errorf("build task: %w", err)
 	}
+	// Seed the task's working capital. Shadow nodes hold no real capital
+	// and paper-trade a notional amount instead.
+	if seeder, ok := task.(tasks.CapitalSeeder); ok {
+		capital := row.CapitalAllocated
+		if capital <= 0 {
+			capital = PaperCapitalUSD
+		}
+		seeder.SeedFreeCapital(capital)
+	}
 	client, err := s.llms.Get(row.StrategistModel)
 	if err != nil {
-		return fmt.Errorf("resolve llm: %w", err)
+		// Boot without a strategist rather than not at all: the fast
+		// loop trades, and each strategist cycle logs the reason.
+		s.log.Warnw("strategist_llm_unavailable", "agent_id", row.ID, "model", row.StrategistModel, "error", err)
+		client = llm.Unavailable(row.StrategistModel, err)
 	}
 	genome := agent.AgentGenome{
 		Name:                      row.Name,
@@ -258,6 +288,7 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 		StrategistInterval: s.strategistInterval,
 		HeartbeatInterval:  s.heartbeatInterval,
 		Clock:              s.clock,
+		Breaker:            s.breaker,
 	}
 	nr, err := NewNodeRunner(cfg)
 	if err != nil {

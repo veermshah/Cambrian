@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,6 +50,8 @@ type LiquidityProvision struct {
 	lastRebalance time.Time
 
 	feeHistory []feeEvent
+	// lastAccrual is when the open position last earned fees.
+	lastAccrual time.Time
 }
 
 type lpPosition struct {
@@ -112,6 +116,7 @@ func (l *LiquidityProvision) RunTick(ctx context.Context) ([]Trade, error) {
 	defer l.mu.Unlock()
 
 	now := l.deps.Now()
+	l.accrueFeesLocked(now)
 
 	if !l.lastCheck.IsZero() && now.Sub(l.lastCheck) < time.Duration(l.cfg.CheckIntervalSecs*float64(time.Second)) {
 		return nil, nil
@@ -313,11 +318,11 @@ func (l *LiquidityProvision) closePosition(now time.Time, reason string) []Trade
 		IsPaperTrade: true,
 		ExecutedAt:   now,
 		Metadata: map[string]interface{}{
-			"reason":       reason,
-			"il_fraction":  il,
-			"fees_earned":  pos.FeesEarned,
-			"entry_price":  pos.EntryPrice,
-			"exit_price":   l.lastPrice,
+			"reason":      reason,
+			"il_fraction": il,
+			"fees_earned": pos.FeesEarned,
+			"entry_price": pos.EntryPrice,
+			"exit_price":  l.lastPrice,
 		},
 	}}
 }
@@ -327,7 +332,7 @@ func (l *LiquidityProvision) closePosition(now time.Time, reason string) []Trade
 // are unchanged, negative as drift grows in either direction. Monotonic
 // in |log(price_ratio)|.
 //
-//   IL(r) = 2 * sqrt(r) / (1 + r) - 1
+//	IL(r) = 2 * sqrt(r) / (1 + r) - 1
 //
 // (See Uniswap's "Impermanent Loss in Uniswap" note.) For
 // concentrated-liquidity positions outside the band, the loss
@@ -365,11 +370,16 @@ func SetLiquidityProvisionDeps(d LiquidityProvisionDeps) {
 	liquidityProvisionDeps.Store(&cp)
 }
 
-func liquidityProvisionFactory(_ context.Context, raw json.RawMessage) (Task, error) {
-	d := liquidityProvisionDeps.Load()
-	if d == nil {
+func liquidityProvisionFactory(ctx context.Context, raw json.RawMessage) (Task, error) {
+	shared := liquidityProvisionDeps.Load()
+	if shared == nil {
 		return nil, errors.New("liquidity_provision: SetLiquidityProvisionDeps not called")
 	}
+	dc := *shared
+	if w := walletsFrom(ctx); w != nil {
+		dc.Wallets = w
+	}
+	d := &dc
 	var cfg LiquidityProvisionConfig
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &cfg); err != nil {
@@ -381,4 +391,45 @@ func liquidityProvisionFactory(_ context.Context, raw json.RawMessage) (Task, er
 
 func init() {
 	Register("liquidity_provision", liquidityProvisionFactory)
+}
+
+// feeTierFraction parses FeeTier ("0.30" means 0.30 %) into a fraction.
+// Unparseable or empty tiers fall back to 0.30 %.
+func feeTierFraction(tier string) float64 {
+	v, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(tier), "%"), 64)
+	if err != nil || v <= 0 {
+		return 0.003
+	}
+	return v / 100
+}
+
+// accrueFeesLocked credits swap fees for the time since the last tick,
+// but only while the last observed price sits inside the band. Before
+// this, FeesEarned was never credited, so every LP agent bled
+// impermanent loss with no income and selection could only kill them.
+func (l *LiquidityProvision) accrueFeesLocked(now time.Time) {
+	if l.position == nil || l.lastAccrual.IsZero() || !now.After(l.lastAccrual) {
+		l.lastAccrual = now
+		return
+	}
+	dt := now.Sub(l.lastAccrual)
+	l.lastAccrual = now
+	pos := l.position
+	if l.lastPrice < pos.LowerPrice || l.lastPrice > pos.UpperPrice {
+		return
+	}
+	concentration := 1.0 / l.cfg.RangeWidthPct
+	if concentration > 20 {
+		concentration = 20
+	}
+	fee := pos.ValueUSD * feeTierFraction(l.cfg.FeeTier) * l.cfg.EstimatedDailyTurnover *
+		concentration * dt.Hours() / 24
+	if fee <= 0 {
+		return
+	}
+	pos.FeesEarned += fee
+	l.feeHistory = append(l.feeHistory, feeEvent{At: now, Amount: fee})
+	if len(l.feeHistory) > 2048 {
+		l.feeHistory = l.feeHistory[len(l.feeHistory)-1024:]
+	}
 }

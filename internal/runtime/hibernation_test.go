@@ -57,9 +57,9 @@ func TestHibernation_AwakeWindowCenteredOnTick(t *testing.T) {
 	window := agent.SleepSchedule{AwakeWindowMinutes: 120, SleepBetween: true}
 	interval := 12 * time.Hour
 	cases := []struct {
-		offset   time.Duration
+		offset    time.Duration
 		wantAwake bool
-		label    string
+		label     string
 	}{
 		{0, true, "tick"},
 		{59 * time.Minute, true, "59m past tick"},

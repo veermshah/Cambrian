@@ -12,11 +12,13 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -25,6 +27,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/veermshah/cambrian/internal/agent/tasks"
 	"github.com/veermshah/cambrian/internal/api"
 	"github.com/veermshah/cambrian/internal/backtesting"
 	"github.com/veermshah/cambrian/internal/chain"
@@ -77,6 +80,9 @@ func run() error {
 		return fmt.Errorf("migrations: %w", err)
 	}
 	log.Info("swarm.boot.migrations_ok")
+	if os.Getenv("MIGRATE_ONLY") == "1" {
+		return nil
+	}
 
 	// 2) DB pool.
 	pool, err := db.NewPool(bootCtx, cfg.DatabasePoolURL)
@@ -109,6 +115,7 @@ func run() error {
 	llm.Configure(cfg.AnthropicAPIKey, cfg.OpenAIAPIKey)
 	log.Info("swarm.boot.llm_ok",
 		zap.Bool("anthropic", cfg.AnthropicAPIKey != ""),
+		zap.String("orchestrator_model", cfg.OrchestratorModel),
 		zap.Bool("openai", cfg.OpenAIAPIKey != ""),
 	)
 
@@ -119,6 +126,14 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("chain clients: %w", err)
 	}
+	// Register the shared task dependencies. Without this every task
+	// factory failed with "Set...Deps not called" and no agent booted.
+	// Wallets are per agent: the runtime passes each agent's own wallet
+	// through tasks.WithWallets when it builds the task.
+	tasks.SetMomentumDeps(tasks.MomentumDeps{Clients: chainClients, Now: time.Now})
+	tasks.SetLiquidityProvisionDeps(tasks.LiquidityProvisionDeps{Clients: chainClients, Now: time.Now})
+	tasks.SetLiquidationHuntingDeps(tasks.LiquidationHuntingDeps{Clients: chainClients, Now: time.Now})
+	tasks.SetCrossChainYieldDeps(tasks.CrossChainYieldDeps{Clients: chainClients, Now: time.Now})
 	priceCache := chain.NewPriceCache(chainClients)
 	log.Info("swarm.boot.chains_ok", zap.Int("count", len(chainClients)))
 
@@ -129,12 +144,52 @@ func run() error {
 	defer cancelRun()
 	group, gctx := errgroup.WithContext(runCtx)
 
-	// 6a) SwarmRuntime — the agent goroutine substrate.
+	// 6a) Safety rails: one circuit breaker every node checks before each
+	// tick, held open by the kill switch (cmd/killswitch) or the global
+	// loss stop (MAX_TOTAL_LOSS_USD).
+	breaker := runtime.NewCircuitBreaker(runtime.BreakerConfig{Log: loggerAdapter{log: log}})
+	group.Go(func() error { return breaker.Run(gctx) })
+	agentReader := api.NewPostgresStore(pool)
+	guard := &runtime.SafetyGuard{
+		Breaker:    breaker,
+		Bus:        rdb,
+		MaxLossUSD: envFloat("MAX_TOTAL_LOSS_USD", 0),
+		NetPnL: func(ctx context.Context) (float64, error) {
+			rows, err := agentReader.ListAgents(ctx, api.ListAgentsOpts{})
+			if err != nil {
+				return 0, err
+			}
+			total := 0.0
+			for _, r := range rows {
+				total += r.TotalPnLUSD
+			}
+			return total, nil
+		},
+		Log: loggerAdapter{log: log},
+	}
+	group.Go(func() error { return guard.Run(gctx) })
+	log.Info("swarm.boot.safety_ok", zap.Float64("max_total_loss_usd", guard.MaxLossUSD))
+
+	var runtimeStore runtime.SwarmStore = queries
+	if path := os.Getenv("TRADE_AUDIT_LOG"); path != "" {
+		audit, err := newAuditStore(queries, path)
+		if err != nil {
+			return fmt.Errorf("trade audit log: %w", err)
+		}
+		defer audit.Close()
+		runtimeStore = audit
+	}
+
+	// 6b) SwarmRuntime — the agent goroutine substrate.
 	swarmRT, err := runtime.NewSwarm(runtime.SwarmConfig{
-		Store: queries,
-		LLMs:  llmRegistryAdapter{},
-		Bus:   rdb,
-		Log:   loggerAdapter{log: log},
+		Store:   runtimeStore,
+		LLMs:    llmRegistryAdapter{},
+		Bus:     rdb,
+		Log:     loggerAdapter{log: log},
+		Breaker: breaker,
+		// MONITOR_INTERVAL slows the fast loop on hosts that limit
+		// outbound traffic (default 30s per agent).
+		MonitorInterval: envDuration("MONITOR_INTERVAL", 0),
 	})
 	if err != nil {
 		return fmt.Errorf("swarm runtime: %w", err)
@@ -196,6 +251,9 @@ func run() error {
 		APIKey:           cfg.APIKey,
 		AuthRequired:     true,
 		WebSocketEnabled: true,
+		PublicFeed:       cfg.PublicFeed,
+		Network:          cfg.Network,
+		CORSOrigins:      cfg.CORSOrigins,
 		Logger:           log,
 	})
 	if err != nil {
@@ -215,23 +273,31 @@ func run() error {
 	// row, runs RunEpoch, and sleeps until the next cadence. Anthropic
 	// is required because quality-check + adversarial-review +
 	// postmortem all go through LLM.Get.
-	strategistLLM, llmErr := llm.Get("claude-haiku-4-5-20251001")
+	strategistLLM, llmErr := llm.Get(cfg.OrchestratorModel)
 	if llmErr != nil {
 		log.Warn("swarm.boot.orchestrator_skipped",
-			zap.String("reason", "strategist model unavailable"),
+			zap.String("reason", "orchestrator model unavailable; set ANTHROPIC_API_KEY"),
+			zap.String("model", cfg.OrchestratorModel),
 			zap.Error(llmErr),
 		)
 	} else {
 		epochStore := orchestrator.NewPostgresEpochStore(pool)
 		lifecycle := runtime.NewLifecycleManager(queries, rdb, loggerAdapter{log: log})
 		breaker := breakerAdapter{} // simple ≥50%-stop-out gate; see comment
+		masterKey, err := hex.DecodeString(cfg.MasterEncryptionKey)
+		if err != nil {
+			return fmt.Errorf("master encryption key: %w", err)
+		}
+		spawner := runtime.NewOffspringSpawner(lifecycle, queries, runtime.NewChainWallet(masterKey), loggerAdapter{log: log})
 		orch, err := orchestrator.NewRootOrchestrator(orchestrator.RootOrchestratorConfig{
 			Store:              epochStore,
 			Lifecycle:          lifecycle,
+			Materializer:       spawner,
 			Breaker:            breaker,
 			Bus:                eventBusAdapter{rdb: rdb},
 			LLM:                strategistLLM,
 			LifecyclePolicyCfg: orchestrator.DefaultLifecyclePolicyConfig(),
+			Reproduction:       orchestrator.DefaultReproductionConfig(),
 		})
 		if err != nil {
 			return fmt.Errorf("orchestrator: %w", err)
@@ -274,6 +340,10 @@ func apiAddr() string {
 	if v := os.Getenv("API_ADDR"); v != "" {
 		return v
 	}
+	// Hosts such as Railway and Render assign the port through PORT.
+	if v := os.Getenv("PORT"); v != "" {
+		return ":" + v
+	}
 	return ":8080"
 }
 
@@ -283,12 +353,16 @@ func apiAddr() string {
 // the factory's default devnet endpoint.
 func buildChainClients(cfg *config.Config) (map[string]chain.ChainClient, error) {
 	out := map[string]chain.ChainClient{}
+	solanaRPC, baseRPC := cfg.HeliusDevnetURL, cfg.AlchemyBaseSepoliaURL
+	if cfg.Network == config.NetworkMainnetReadOnly {
+		solanaRPC, baseRPC = cfg.HeliusMainnetURL, cfg.BaseMainnetRPCURL
+	}
 	for _, c := range []struct {
 		name   string
 		rpcURL string
 	}{
-		{"solana", cfg.HeliusDevnetURL},
-		{"base", cfg.AlchemyBaseSepoliaURL},
+		{"solana", solanaRPC},
+		{"base", baseRPC},
 	} {
 		factory, err := chain.Get(c.name)
 		if err != nil {
@@ -297,6 +371,7 @@ func buildChainClients(cfg *config.Config) (map[string]chain.ChainClient, error)
 		client, err := factory(chain.Config{
 			Network: cfg.Network,
 			RPCURL:  c.rpcURL,
+			Extra:   chainExtra(),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("chain %s factory: %w", c.name, err)
@@ -304,6 +379,24 @@ func buildChainClients(cfg *config.Config) (map[string]chain.ChainClient, error)
 		out[c.name] = client
 	}
 	return out, nil
+}
+
+// chainExtra passes optional aggregator settings from the environment.
+// Keys are read here and never logged.
+func chainExtra() map[string]string {
+	extra := map[string]string{}
+	for env, key := range map[string]string{
+		"JUPITER_API_KEY": "jupiter_api_key",
+		"ONEINCH_API_KEY": "oneinch_api_key",
+		// LENDING_SCAN=off skips mainnet lending-account scans (the
+		// liquidation hunters then find nothing), for small hosts.
+		"LENDING_SCAN": "lending_scan",
+	} {
+		if v := os.Getenv(env); v != "" {
+			extra[key] = v
+		}
+	}
+	return extra
 }
 
 // newLogger builds the production zap logger. The runtime, swarm, and
@@ -489,4 +582,27 @@ type priceStoreAdapter struct {
 
 func (a priceStoreAdapter) InsertPriceRow(ctx context.Context, row backtesting.PriceRow) error {
 	return a.queries.InsertPriceHistoryRow(ctx, row.Chain, row.TokenPair, row.Price, row.Volume24h, row.RecordedAt)
+}
+
+// envFloat reads a float env var, returning def when unset or invalid.
+func envFloat(name string, def float64) float64 {
+	v := os.Getenv(name)
+	if v == "" {
+		return def
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return def
+	}
+	return f
+}
+
+// envDuration reads a Go duration env var, returning def when unset or
+// invalid.
+func envDuration(name string, def time.Duration) time.Duration {
+	d, err := time.ParseDuration(os.Getenv(name))
+	if err != nil {
+		return def
+	}
+	return d
 }

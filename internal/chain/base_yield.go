@@ -22,9 +22,9 @@ import (
 // Morpho Blue exposes `state.supplyApy` as a plain decimal already.
 
 type baseYieldClient struct {
-	http        *http.Client
-	aaveURL     string
-	morphoURL   string
+	http      *http.Client
+	aaveURL   string
+	morphoURL string
 }
 
 func newBaseYieldClient(extra map[string]string) *baseYieldClient {
@@ -69,11 +69,14 @@ type aaveReservesResp struct {
 	} `json:"errors"`
 }
 
+// Morpho renamed Market.uniqueKey to marketId (removed May 2026) and will
+// shut the GraphQL API down on Jan 29, 2027 in favour of its REST Read
+// API (api.morpho.org/v0/blue/...). Port this query before then.
 const morphoMarketsQuery = `
 query Markets($chainId: Int!) {
   markets(first: 100, where: {chainId_in: [$chainId]}) {
     items {
-      uniqueKey
+      marketId
       loanAsset { address symbol decimals }
       state { supplyApy supplyAssetsUsd }
     }
@@ -84,7 +87,7 @@ type morphoMarketsResp struct {
 	Data struct {
 		Markets struct {
 			Items []struct {
-				UniqueKey string `json:"uniqueKey"`
+				MarketID  string `json:"marketId"`
 				LoanAsset struct {
 					Address  string `json:"address"`
 					Symbol   string `json:"symbol"`

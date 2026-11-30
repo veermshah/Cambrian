@@ -85,13 +85,17 @@ func TestNodeRunner_RunCadence(t *testing.T) {
 	// Fire a few rounds of all three tickers.
 	for i := 0; i < 3; i++ {
 		clk.Fire()
-		waitFor(t, func() bool { return task.RunTickCallCount >= i+1 })
+		waitFor(t, func() bool { return task.TickCalls() >= i+1 })
+		// The strategist loop runs on its own goroutine; wait for it to
+		// finish this round too, or the assertions below race it.
+		waitFor(t, func() bool { return nr.StrategistCount() >= int64(i+1) })
 	}
+	waitFor(t, func() bool { return store.decisionCount() >= 3 && len(fake.Calls()) >= 3 })
 
 	// At least three monitor ticks, three strategist cycles, and four
 	// heartbeats (1 immediate + 3 from Fire) should be visible.
-	if task.RunTickCallCount < 3 {
-		t.Errorf("RunTick called %d times, want ≥ 3", task.RunTickCallCount)
+	if task.TickCalls() < 3 {
+		t.Errorf("RunTick called %d times, want ≥ 3", task.TickCalls())
 	}
 	if got := nr.StrategistCount(); got < 3 {
 		t.Errorf("StrategistCount = %d, want ≥ 3", got)
@@ -139,8 +143,8 @@ func TestNodeRunner_PauseSkipsMonitorAndStrategist(t *testing.T) {
 	// Heartbeats keep running while paused.
 	waitFor(t, func() bool { return store.heartbeatCount("agent-1") >= 4 })
 
-	if task.RunTickCallCount != 0 {
-		t.Errorf("RunTick called %d times while paused, want 0", task.RunTickCallCount)
+	if task.TickCalls() != 0 {
+		t.Errorf("RunTick called %d times while paused, want 0", task.TickCalls())
 	}
 	if got := nr.StrategistCount(); got != 0 {
 		t.Errorf("StrategistCount = %d while paused, want 0", got)
@@ -149,7 +153,7 @@ func TestNodeRunner_PauseSkipsMonitorAndStrategist(t *testing.T) {
 	// Resume and verify ticks resume.
 	nr.Resume()
 	clk.Fire()
-	waitFor(t, func() bool { return task.RunTickCallCount >= 1 })
+	waitFor(t, func() bool { return task.TickCalls() >= 1 })
 }
 
 func TestNodeRunner_MalformedLLMStillWritesDecision(t *testing.T) {

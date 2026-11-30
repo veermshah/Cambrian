@@ -23,10 +23,10 @@ func newTestCCY(t *testing.T, opts ...func(*CrossChainYieldConfig)) (*CrossChain
 	cfg := CrossChainYieldConfig{
 		PrimaryChain:          "solana",
 		AllowedProtocols:      []string{"marginfi", "kamino", "aave_v3", "morpho"},
-		MinYieldDiffBps:       100,  // 1pp
+		MinYieldDiffBps:       100, // 1pp
 		MaxSingleProtocolPct:  1.0,
 		RebalanceIntervalSecs: 3600,
-		BridgeCostThreshold:  100,
+		BridgeCostThreshold:   100,
 		MinCapitalToOperate:   10,
 		CheckIntervalSecs:     60,
 	}
@@ -51,7 +51,7 @@ func newTestCCY(t *testing.T, opts ...func(*CrossChainYieldConfig)) (*CrossChain
 
 type fakeClock struct{ t time.Time }
 
-func (c *fakeClock) Now() time.Time      { return c.t }
+func (c *fakeClock) Now() time.Time          { return c.t }
 func (c *fakeClock) Advance(d time.Duration) { c.t = c.t.Add(d) }
 
 func TestCrossChainYield_EqualRatesNoRebalance(t *testing.T) {

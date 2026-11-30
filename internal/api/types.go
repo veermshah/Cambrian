@@ -35,7 +35,7 @@ type AgentDetail struct {
 	StrategyConfig   map[string]any `json:"strategy_config"`
 	BanditPolicies   []string       `json:"bandit_policies"`
 	LearnedRules     []any          `json:"learned_rules"`
-	RecentTrades    []TradeRow     `json:"recent_trades"`
+	RecentTrades     []TradeRow     `json:"recent_trades"`
 }
 
 // TradeRow is one row in GET /api/trades and GET /api/agents/:id.
@@ -59,24 +59,24 @@ type TradeRow struct {
 
 // EpochRow is one row in GET /api/epochs.
 type EpochRow struct {
-	ID                   string    `json:"id"`
-	EpochNumber          int       `json:"epoch_number"`
-	StartedAt            time.Time `json:"started_at"`
-	EndedAt              time.Time `json:"ended_at"`
-	TotalAgents          int       `json:"total_agents"`
-	FundedAgents         int       `json:"funded_agents"`
-	ShadowAgents         int       `json:"shadow_agents"`
-	AgentsSpawned        int       `json:"agents_spawned"`
-	AgentsKilled         int       `json:"agents_killed"`
-	AgentsPromoted       int       `json:"agents_promoted"`
-	TreasuryBalanceUSD   float64   `json:"treasury_balance_usd"`
-	TotalPnLUSD          float64   `json:"total_pnl_usd"`
-	TotalLLMCostUSD      float64   `json:"total_llm_cost_usd"`
-	MonthlySpendUSD      float64   `json:"monthly_spend_usd"`
-	SwarmDiversityScore  float64   `json:"swarm_diversity_score"`
-	MarketRegime         string    `json:"market_regime,omitempty"`
-	ParentReasoning      string    `json:"parent_reasoning,omitempty"`
-	CircuitBreakerFired  bool      `json:"circuit_breaker_fired"`
+	ID                  string    `json:"id"`
+	EpochNumber         int       `json:"epoch_number"`
+	StartedAt           time.Time `json:"started_at"`
+	EndedAt             time.Time `json:"ended_at"`
+	TotalAgents         int       `json:"total_agents"`
+	FundedAgents        int       `json:"funded_agents"`
+	ShadowAgents        int       `json:"shadow_agents"`
+	AgentsSpawned       int       `json:"agents_spawned"`
+	AgentsKilled        int       `json:"agents_killed"`
+	AgentsPromoted      int       `json:"agents_promoted"`
+	TreasuryBalanceUSD  float64   `json:"treasury_balance_usd"`
+	TotalPnLUSD         float64   `json:"total_pnl_usd"`
+	TotalLLMCostUSD     float64   `json:"total_llm_cost_usd"`
+	MonthlySpendUSD     float64   `json:"monthly_spend_usd"`
+	SwarmDiversityScore float64   `json:"swarm_diversity_score"`
+	MarketRegime        string    `json:"market_regime,omitempty"`
+	ParentReasoning     string    `json:"parent_reasoning,omitempty"`
+	CircuitBreakerFired bool      `json:"circuit_breaker_fired"`
 }
 
 // LineageNode is one node in the agent family tree returned by
@@ -95,13 +95,13 @@ type LineageNode struct {
 // TreasuryState is GET /api/treasury — the operator's at-a-glance view
 // of root reserves and monthly spend headroom.
 type TreasuryState struct {
-	ReserveUSD              float64        `json:"reserve_usd"`
-	TotalCapitalAllocatedUSD float64       `json:"total_capital_allocated_usd"`
-	MonthlySpendUSD          float64       `json:"monthly_spend_usd"`
-	MonthlyBudgetUSD         float64       `json:"monthly_budget_usd"`
-	UsedPct                  float64       `json:"used_pct"`
+	ReserveUSD               float64            `json:"reserve_usd"`
+	TotalCapitalAllocatedUSD float64            `json:"total_capital_allocated_usd"`
+	MonthlySpendUSD          float64            `json:"monthly_spend_usd"`
+	MonthlyBudgetUSD         float64            `json:"monthly_budget_usd"`
+	UsedPct                  float64            `json:"used_pct"`
 	PerChain                 map[string]float64 `json:"per_chain"`
-	UpdatedAt                time.Time     `json:"updated_at"`
+	UpdatedAt                time.Time          `json:"updated_at"`
 }
 
 // PostmortemRow is one entry in GET /api/postmortems.
@@ -121,20 +121,20 @@ type PostmortemRow struct {
 
 // OffspringRow is one entry in GET /api/offspring.
 type OffspringRow struct {
-	ID                    string    `json:"id"`
-	ProposingAgentID      string    `json:"proposing_agent_id"`
-	EpochID               string    `json:"epoch_id,omitempty"`
-	RequestedSeedUSD      float64   `json:"requested_seed_usd"`
-	RequestedReserveUSD   float64   `json:"requested_reserve_usd"`
-	Rationale             string    `json:"rationale"`
-	QualityVerdict        string    `json:"quality_verdict,omitempty"`
-	BullCase              string    `json:"bull_case,omitempty"`
-	BearCase              string    `json:"bear_case,omitempty"`
-	AdversarialSynthesis  string    `json:"adversarial_synthesis,omitempty"`
-	Status                string    `json:"status"`
-	RejectionReason       string    `json:"rejection_reason,omitempty"`
-	CreatedChildID        string    `json:"created_child_id,omitempty"`
-	CreatedAt             time.Time `json:"created_at"`
+	ID                   string    `json:"id"`
+	ProposingAgentID     string    `json:"proposing_agent_id"`
+	EpochID              string    `json:"epoch_id,omitempty"`
+	RequestedSeedUSD     float64   `json:"requested_seed_usd"`
+	RequestedReserveUSD  float64   `json:"requested_reserve_usd"`
+	Rationale            string    `json:"rationale"`
+	QualityVerdict       string    `json:"quality_verdict,omitempty"`
+	BullCase             string    `json:"bull_case,omitempty"`
+	BearCase             string    `json:"bear_case,omitempty"`
+	AdversarialSynthesis string    `json:"adversarial_synthesis,omitempty"`
+	Status               string    `json:"status"`
+	RejectionReason      string    `json:"rejection_reason,omitempty"`
+	CreatedChildID       string    `json:"created_child_id,omitempty"`
+	CreatedAt            time.Time `json:"created_at"`
 }
 
 // BudgetState is GET /api/budget — monthly spend + per-category and
@@ -158,11 +158,11 @@ type AgentSpend struct {
 
 // CircuitBreakerState is GET /api/circuit-breaker.
 type CircuitBreakerState struct {
-	Tripped     bool      `json:"tripped"`
-	Reason      string    `json:"reason,omitempty"`
-	TrippedAt   time.Time `json:"tripped_at,omitempty"`
-	State       string    `json:"state"`
-	ResetAfter  time.Time `json:"reset_after,omitempty"`
+	Tripped    bool      `json:"tripped"`
+	Reason     string    `json:"reason,omitempty"`
+	TrippedAt  time.Time `json:"tripped_at,omitempty"`
+	State      string    `json:"state"`
+	ResetAfter time.Time `json:"reset_after,omitempty"`
 }
 
 // BacktestRow is one row in GET /api/backtests.
@@ -186,17 +186,17 @@ type BacktestRow struct {
 // IntelRow is one row in GET /api/intelligence — used as both the
 // historical feed and the live WebSocket payload shape.
 type IntelRow struct {
-	ID               string    `json:"id"`
-	SourceAgentID    string    `json:"source_agent_id"`
-	SourceAgentName  string    `json:"source_agent_name,omitempty"`
-	Channel          string    `json:"channel"`
-	SignalType       string    `json:"signal_type"`
-	Sentiment        string    `json:"sentiment,omitempty"`
-	Confidence       float64   `json:"confidence"`
-	SourceAccuracy   float64   `json:"source_accuracy_30d"`
-	Data             map[string]any `json:"data"`
-	CreatedAt        time.Time `json:"created_at"`
-	ExpiresAt        time.Time `json:"expires_at,omitempty"`
+	ID              string         `json:"id"`
+	SourceAgentID   string         `json:"source_agent_id"`
+	SourceAgentName string         `json:"source_agent_name,omitempty"`
+	Channel         string         `json:"channel"`
+	SignalType      string         `json:"signal_type"`
+	Sentiment       string         `json:"sentiment,omitempty"`
+	Confidence      float64        `json:"confidence"`
+	SourceAccuracy  float64        `json:"source_accuracy_30d"`
+	Data            map[string]any `json:"data"`
+	CreatedAt       time.Time      `json:"created_at"`
+	ExpiresAt       time.Time      `json:"expires_at,omitempty"`
 }
 
 // ModelPerformance is one row in GET /api/models — per-LLM-model
@@ -231,16 +231,16 @@ type EvolutionEvent struct {
 // overview page reads on first paint. Everything else streams via the
 // per-resource endpoints + WebSocket.
 type DashboardSnapshot struct {
-	TotalAgents       int           `json:"total_agents"`
-	FundedAgents      int           `json:"funded_agents"`
-	ShadowAgents      int           `json:"shadow_agents"`
-	Treasury          TreasuryState `json:"treasury"`
-	MonthlySpendUSD   float64       `json:"monthly_spend_usd"`
-	MonthlyBudgetUSD  float64       `json:"monthly_budget_usd"`
-	EquityCurve       []EquityPoint `json:"equity_curve"`
-	RecentEpoch       *EpochRow     `json:"recent_epoch,omitempty"`
-	OpenProposals     int           `json:"open_proposals"`
-	UpdatedAt         time.Time     `json:"updated_at"`
+	TotalAgents      int           `json:"total_agents"`
+	FundedAgents     int           `json:"funded_agents"`
+	ShadowAgents     int           `json:"shadow_agents"`
+	Treasury         TreasuryState `json:"treasury"`
+	MonthlySpendUSD  float64       `json:"monthly_spend_usd"`
+	MonthlyBudgetUSD float64       `json:"monthly_budget_usd"`
+	EquityCurve      []EquityPoint `json:"equity_curve"`
+	RecentEpoch      *EpochRow     `json:"recent_epoch,omitempty"`
+	OpenProposals    int           `json:"open_proposals"`
+	UpdatedAt        time.Time     `json:"updated_at"`
 }
 
 // EquityPoint is one (t, equity) sample in DashboardSnapshot.EquityCurve.

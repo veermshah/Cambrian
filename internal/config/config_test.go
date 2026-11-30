@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"os"
 	"strings"
 	"testing"
@@ -175,5 +176,24 @@ func TestLoad_OptionalsCanBeUnset(t *testing.T) {
 	}
 	if cfg.TelegramBotToken != "" {
 		t.Errorf("TelegramBotToken = %q, want empty (optional)", cfg.TelegramBotToken)
+	}
+}
+
+func TestNormalizeMasterKey(t *testing.T) {
+	hexKey := strings.Repeat("ab", 32)
+	if got, err := normalizeMasterKey(hexKey); err != nil || got != hexKey {
+		t.Fatalf("hex: got %q, %v", got, err)
+	}
+	raw := make([]byte, 32)
+	for i := range raw {
+		raw[i] = 0xab
+	}
+	if got, err := normalizeMasterKey(base64.StdEncoding.EncodeToString(raw)); err != nil || got != hexKey {
+		t.Fatalf("base64: got %q, %v", got, err)
+	}
+	for _, bad := range []string{"", "abcd", strings.Repeat("zz", 32), base64.StdEncoding.EncodeToString(raw[:16])} {
+		if _, err := normalizeMasterKey(bad); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
 	}
 }

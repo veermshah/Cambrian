@@ -15,14 +15,14 @@ import (
 // ---------- fakes ----------
 
 type fakeEpochStore struct {
-	mu                  sync.Mutex
-	state               EpochState
-	stateErr            error
-	persistedLedgers    []Ledger
-	persistedSweeps     []SweepDecision
-	persistedOffspring  []OffspringDecision
+	mu                   sync.Mutex
+	state                EpochState
+	stateErr             error
+	persistedLedgers     []Ledger
+	persistedSweeps      []SweepDecision
+	persistedOffspring   []OffspringDecision
 	persistedPostmortems []PostmortemResult
-	loggedEpochs        []EpochResult
+	loggedEpochs         []EpochResult
 }
 
 func (f *fakeEpochStore) LoadEpochState(_ context.Context, _ string) (EpochState, error) {

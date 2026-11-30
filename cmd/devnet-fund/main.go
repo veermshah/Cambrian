@@ -193,4 +193,3 @@ func attemptBaseFaucet(ctx context.Context, addr, key string) error {
 	}
 	return nil
 }
-

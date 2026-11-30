@@ -34,9 +34,9 @@ type Ticker interface {
 // RealClock is the production Clock. Wrap of time.* primitives.
 type RealClock struct{}
 
-func (RealClock) Now() time.Time                       { return time.Now() }
+func (RealClock) Now() time.Time                         { return time.Now() }
 func (RealClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
-func (RealClock) NewTicker(d time.Duration) Ticker      { return realTicker{t: time.NewTicker(d)} }
+func (RealClock) NewTicker(d time.Duration) Ticker       { return realTicker{t: time.NewTicker(d)} }
 
 type realTicker struct{ t *time.Ticker }
 

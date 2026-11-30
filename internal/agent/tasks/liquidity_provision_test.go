@@ -172,9 +172,9 @@ func TestLP_PullLiquidityAdjustmentClosesPosition(t *testing.T) {
 func TestLP_ApplyAdjustmentsClamps(t *testing.T) {
 	task, _, _ := newTestLP(t, 100.0)
 	if err := task.ApplyAdjustments(map[string]interface{}{
-		"range_width_pct":         5.0,  // ceil 1.0
+		"range_width_pct":         5.0,    // ceil 1.0
 		"rebalance_threshold_pct": 0.0001, // floor 0.001
-		"check_interval_secs":     0.0,  // floor 5
+		"check_interval_secs":     0.0,    // floor 5
 	}); err != nil {
 		t.Fatalf("ApplyAdjustments: %v", err)
 	}

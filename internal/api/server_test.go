@@ -54,7 +54,7 @@ func seedStore(t *testing.T) *MemoryStore {
 	s.Treasury = TreasuryState{
 		ReserveUSD: 850, TotalCapitalAllocatedUSD: 200,
 		MonthlySpendUSD: 75, MonthlyBudgetUSD: 500, UsedPct: 0.15,
-		PerChain: map[string]float64{"solana": 500, "base": 350},
+		PerChain:  map[string]float64{"solana": 500, "base": 350},
 		UpdatedAt: now,
 	}
 	s.Postmortems = []PostmortemRow{{ID: "pm-1", AgentID: "ag-9", AgentName: "dead-1", LessonsSummary: "max drawdown", CreatedAt: now}}
@@ -66,7 +66,7 @@ func seedStore(t *testing.T) *MemoryStore {
 		MonthStart: now.AddDate(0, 0, -8), MonthlyBudgetUSD: 500, SpentUSD: 75,
 		RemainingUSD: 425, UsedPct: 0.15,
 		PerCategory: map[string]float64{"llm": 50, "infra": 15, "rpc": 10},
-		PerAgent: []AgentSpend{{AgentID: "ag-1", Name: "scout-7", SpentUSD: 60}},
+		PerAgent:    []AgentSpend{{AgentID: "ag-1", Name: "scout-7", SpentUSD: 60}},
 	}
 	s.Breaker = CircuitBreakerState{State: "armed"}
 	s.Backtests = []BacktestRow{{
@@ -92,12 +92,12 @@ func seedStore(t *testing.T) *MemoryStore {
 	}}
 	s.Snapshot = DashboardSnapshot{
 		TotalAgents: 2, FundedAgents: 1, ShadowAgents: 1,
-		Treasury:         s.Treasury,
-		MonthlySpendUSD:  75, MonthlyBudgetUSD: 500,
-		EquityCurve:      []EquityPoint{{At: now.Add(-time.Hour), EquityUSD: 1000}, {At: now, EquityUSD: 1022.5}},
-		RecentEpoch:      &s.Epochs[0],
-		OpenProposals:    1,
-		UpdatedAt:        now,
+		Treasury:        s.Treasury,
+		MonthlySpendUSD: 75, MonthlyBudgetUSD: 500,
+		EquityCurve:   []EquityPoint{{At: now.Add(-time.Hour), EquityUSD: 1000}, {At: now, EquityUSD: 1022.5}},
+		RecentEpoch:   &s.Epochs[0],
+		OpenProposals: 1,
+		UpdatedAt:     now,
 	}
 	return s
 }

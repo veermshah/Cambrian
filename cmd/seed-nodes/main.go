@@ -23,6 +23,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veermshah/cambrian/internal/agent/tasks"
+	"github.com/veermshah/cambrian/internal/llm"
 	"log"
 	"os"
 	"time"
@@ -108,14 +110,14 @@ func run(args []string) error {
 
 // SeedSpec is one node line in the YAML.
 type SeedSpec struct {
-	Name              string  `yaml:"name"`
-	TaskType          string  `yaml:"task_type"`
-	Chain             string  `yaml:"chain"`
-	NodeClass         string  `yaml:"node_class"`
-	CapitalUSD        float64 `yaml:"capital_usd"`
-	StrategistModel   string  `yaml:"strategist_model,omitempty"`
-	StrategistPrompt  string  `yaml:"strategist_prompt,omitempty"`
-	StrategistInterval int    `yaml:"strategist_interval_seconds,omitempty"`
+	Name               string  `yaml:"name"`
+	TaskType           string  `yaml:"task_type"`
+	Chain              string  `yaml:"chain"`
+	NodeClass          string  `yaml:"node_class"`
+	CapitalUSD         float64 `yaml:"capital_usd"`
+	StrategistModel    string  `yaml:"strategist_model,omitempty"`
+	StrategistPrompt   string  `yaml:"strategist_prompt,omitempty"`
+	StrategistInterval int     `yaml:"strategist_interval_seconds,omitempty"`
 }
 
 // SeedReport summarizes a run. Lines is one human-readable string per
@@ -207,7 +209,7 @@ func (s SeedSpec) Validate() error {
 func (s SeedSpec) ToAgentRow(wallet *chain.Wallet) db.Agent {
 	model := s.StrategistModel
 	if model == "" {
-		model = "claude-haiku-4-5-20251001"
+		model = llm.DefaultStrategistModel
 	}
 	interval := s.StrategistInterval
 	if interval <= 0 {
@@ -223,7 +225,7 @@ func (s SeedSpec) ToAgentRow(wallet *chain.Wallet) db.Agent {
 		WalletAddress:             wallet.Address,
 		WalletKeyEncrypted:        wallet.KeyEncrypted,
 		TaskType:                  s.TaskType,
-		StrategyConfig:            defaultStrategyConfigJSON(s.TaskType),
+		StrategyConfig:            defaultStrategyConfigJSON(s.TaskType, s.Chain),
 		StrategistPrompt:          prompt,
 		StrategistModel:           model,
 		StrategistIntervalSeconds: interval,
@@ -247,8 +249,8 @@ func newWallet(chainName string, masterKey []byte) (*chain.Wallet, error) {
 // back to their own defaults (see momentum_config.go, liquidation_hunting_config.go,
 // etc.), so {} is a safe seed for every task. Specifying genome
 // overrides per-spec in the YAML is a future extension.
-func defaultStrategyConfigJSON(_ string) json.RawMessage {
-	return json.RawMessage(`{}`)
+func defaultStrategyConfigJSON(taskType, chainName string) json.RawMessage {
+	return tasks.DefaultConfigJSON(taskType, chainName)
 }
 
 // defaultPromptFor returns a starting strategist prompt for the task

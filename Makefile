@@ -1,13 +1,23 @@
 # Cambrian — top-level Make targets.
 # Use these from the repo root.
 
-.PHONY: build test e2e e2e-live vet lint tidy clean docker
+.PHONY: build test e2e e2e-live vet lint tidy clean docker sim
 
 # Compile the swarm + seed-nodes binaries into ./bin/.
 build:
 	@mkdir -p bin
 	go build -trimpath -o bin/swarm ./cmd/swarm
 	go build -trimpath -o bin/seed-nodes ./cmd/seed-nodes
+	go build -trimpath -o bin/init-treasury ./cmd/init-treasury
+	go build -trimpath -o bin/killswitch ./cmd/killswitch
+
+# Run one offline evolution and write a bundle for the showcase site.
+# Uses Claude as the brain when ANTHROPIC_API_KEY is set (capped by
+# BUDGET, default 5 USD); otherwise a labelled offline stand-in.
+SEED ?= 7
+BUDGET ?= 5
+sim:
+	go run ./cmd/sim -seed $(SEED) -budget $(BUDGET)
 
 # Run the unit test suite. Integration tests are gated by INTEGRATION=1.
 test:
@@ -55,3 +65,9 @@ docker:
 # Remove build artifacts.
 clean:
 	rm -rf bin
+
+# Build the MCP server that lets Claude question the swarm (docs/mcp.md).
+.PHONY: mcp
+mcp:
+	@mkdir -p bin
+	go build -trimpath -o bin/cambrian-mcp ./cmd/cambrian-mcp

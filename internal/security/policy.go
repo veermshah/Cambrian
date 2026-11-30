@@ -22,7 +22,7 @@ import (
 // addresses are checksummed; Solana base58 is case-sensitive but
 // program IDs in our list are stored verbatim).
 var (
-	allowMu             sync.RWMutex
+	allowMu               sync.RWMutex
 	destinationAllowlists = map[string]map[string]struct{}{
 		"solana": {
 			// Jupiter v6 program — every aggregator swap routes through this.
@@ -89,10 +89,10 @@ func ResetDestinationAllowlistsForTest() {
 	defer allowMu.Unlock()
 	destinationAllowlists = map[string]map[string]struct{}{
 		"solana": {
-			"JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4":  {},
+			"JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": {},
 			"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA": {},
-			"MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA":  {},
-			"KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD":  {},
+			"MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA": {},
+			"KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD": {},
 		},
 		"base": {
 			"0x111111125421ca6dc452d289314280a0f8842a65": {},

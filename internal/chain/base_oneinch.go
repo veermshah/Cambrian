@@ -29,14 +29,14 @@ import (
 
 const (
 	oneInchDefaultBaseURL  = "https://api.1inch.dev/swap/v6.0"
-	paraswapDefaultBaseURL = "https://api.paraswap.io/swap"
+	paraswapDefaultBaseURL = "https://api.velora.xyz" // ParaSwap is now Velora
 	aggHTTPTimeout         = 8 * time.Second
 )
 
 type aggregatorClient struct {
-	http       *http.Client
-	oneInchURL string
-	oneInchKey string
+	http        *http.Client
+	oneInchURL  string
+	oneInchKey  string
 	paraswapURL string
 }
 
@@ -131,12 +131,26 @@ type paraswapQuoteResp struct {
 }
 
 func (a *aggregatorClient) paraswapGetQuote(ctx context.Context, chainID uint64, srcMint, dstMint, amountAtomic string) (*paraswapQuoteResp, []byte, error) {
+	return a.paraswapGetQuoteDec(ctx, chainID, srcMint, dstMint, amountAtomic, -1, -1)
+}
+
+// paraswapGetQuoteDec is paraswapGetQuote with token decimals, which
+// ParaSwap needs for tokens it cannot look up. Negative means omit.
+func (a *aggregatorClient) paraswapGetQuoteDec(ctx context.Context, chainID uint64, srcMint, dstMint, amountAtomic string, srcDec, dstDec int) (*paraswapQuoteResp, []byte, error) {
 	q := url.Values{}
 	q.Set("srcToken", srcMint)
 	q.Set("destToken", dstMint)
 	q.Set("amount", amountAtomic)
+	if srcDec >= 0 {
+		q.Set("srcDecimals", strconv.Itoa(srcDec))
+	}
+	if dstDec >= 0 {
+		q.Set("destDecimals", strconv.Itoa(dstDec))
+	}
 	q.Set("network", strconv.FormatUint(chainID, 10))
 	q.Set("side", "SELL")
+	// Without version the API quotes against the legacy v5 router.
+	q.Set("version", "6.2")
 	endpoint := fmt.Sprintf("%s/prices?%s", a.paraswapURL, q.Encode())
 	body, err := a.do(ctx, http.MethodGet, endpoint, nil, false)
 	if err != nil {

@@ -11,13 +11,14 @@ import (
 
 // Spec acceptance criterion (chunk 4):
 // "A devnet integration test successfully fetches the SOL balance of a
-//  known devnet address and gets a Jupiter quote for SOL -> USDC."
+//
+//	known devnet address and gets a Jupiter quote for SOL -> USDC."
 //
 // Gated behind INTEGRATION=1 because it hits live Helius + Jupiter.
 // Configurable via env so the user picks their RPC and a probe address:
 //
-//   HELIUS_DEVNET_URL  — RPC endpoint (defaults to public devnet)
-//   SOLANA_PROBE_ADDR  — pubkey to read balance from (any funded address)
+//	HELIUS_DEVNET_URL  — RPC endpoint (defaults to public devnet)
+//	SOLANA_PROBE_ADDR  — pubkey to read balance from (any funded address)
 //
 // Quote target tokens are mainnet mints (Jupiter routes against mainnet
 // liquidity even when tests run from devnet config) — that part exercises

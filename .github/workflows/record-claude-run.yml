@@ -1,0 +1,110 @@
+name: Record a Claude run
+
+# Runs the simulator with Claude as every agent's brain and opens a pull
+# request that adds the run to the showcase site. Merging the pull request
+# publishes it.
+#
+# Needs a repository secret named ANTHROPIC_API_KEY
+# (Settings > Secrets and variables > Actions). The run stops calling
+# Claude once it has spent the budget below; agents keep trading on their
+# deterministic loop after that.
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Market seed (same seed, same market)
+        default: "7"
+      epochs:
+        description: Epochs to simulate (one epoch is one market day)
+        default: "30"
+      budget:
+        description: Hard cap on Claude spend for this run, in USD
+        default: "10"
+      orchestrator_model:
+        description: Model for reviews and postmortems
+        default: claude-opus-5-5
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: record-claude-run
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check for the API key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add a repository secret named ANTHROPIC_API_KEY first."
+            exit 1
+          fi
+
+      - name: Validate inputs
+        env:
+          SEED: ${{ inputs.seed }}
+          EPOCHS: ${{ inputs.epochs }}
+          BUDGET: ${{ inputs.budget }}
+          MODEL: ${{ inputs.orchestrator_model }}
+        run: |
+          [[ "$SEED" =~ ^[0-9]+$ ]] || { echo "::error::seed must be a number"; exit 1; }
+          [[ "$EPOCHS" =~ ^[0-9]+$ && "$EPOCHS" -ge 5 && "$EPOCHS" -le 60 ]] || { echo "::error::epochs must be 5 to 60"; exit 1; }
+          [[ "$BUDGET" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::budget must be a number"; exit 1; }
+          awk "BEGIN{exit !($BUDGET > 0 && $BUDGET <= 40)}" || { echo "::error::budget must be above 0 and at most 40"; exit 1; }
+          [[ "$MODEL" =~ ^claude-[a-z0-9.-]+$ ]] || { echo "::error::orchestrator_model must be a claude model id"; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run the simulator with Claude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SEED: ${{ inputs.seed }}
+          EPOCHS: ${{ inputs.epochs }}
+          BUDGET: ${{ inputs.budget }}
+          MODEL: ${{ inputs.orchestrator_model }}
+        run: |
+          go run ./cmd/sim -brain claude -seed "$SEED" -epochs "$EPOCHS" \
+            -budget "$BUDGET" -orchestrator-model "$MODEL" \
+            -out site/public/runs \
+            -title "Seed $SEED: $EPOCHS days, Claude as the brain" | tee sim.log
+
+      - name: Check the site still builds
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+
+      - name: Open a pull request with the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          branch="runs/claude-seed-${SEED}-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add site/public/runs
+          git commit -m "Add a Claude-brained simulator run (seed ${SEED})"
+          git push -u origin "$branch"
+          {
+            echo "A simulator run with Claude as every agent's brain, recorded by the Record a Claude run workflow."
+            echo
+            echo '```'
+            tail -n 3 sim.log
+            echo '```'
+            echo
+            echo "Merging this publishes the run on the showcase site."
+          } > body.md
+          gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
+            --title "Add a Claude-brained run (seed ${SEED})" --body-file body.md

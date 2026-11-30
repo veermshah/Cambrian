@@ -50,10 +50,10 @@ type MockChainClient struct {
 	// row at-or-before the cursor for a deterministic replay.
 	cursor time.Time
 
-	balances     map[string]float64 // address → native balance
-	tokenBals    map[string]float64 // "address|token" → balance
-	trades       []chain.Trade
-	txSequence   int
+	balances   map[string]float64 // address → native balance
+	tokenBals  map[string]float64 // "address|token" → balance
+	trades     []chain.Trade
+	txSequence int
 }
 
 // NewMockChainClient builds a fresh replay client populated from rows.

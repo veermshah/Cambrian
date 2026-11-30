@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/veermshah/cambrian/internal/agent/tasks"
+	"github.com/veermshah/cambrian/internal/llm"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +18,7 @@ import (
 // fakeStore satisfies seedStore + the spawn func signature. It tracks
 // which agents exist by name and remembers the rows handed to Spawn.
 type fakeStore struct {
-	mu      sync.Mutex
+	mu       sync.Mutex
 	existing map[string]db.Agent
 	spawned  []db.Agent
 }
@@ -134,7 +136,7 @@ func TestSeedSpec_ToAgentRowAppliesDefaults(t *testing.T) {
 		NodeClass: "shadow", CapitalUSD: 50,
 	}
 	row := spec.ToAgentRow(&chain.Wallet{Address: "addr-1", KeyEncrypted: []byte{1, 2, 3}})
-	if row.StrategistModel != "claude-haiku-4-5-20251001" {
+	if row.StrategistModel != llm.DefaultStrategistModel {
 		t.Errorf("default model = %q", row.StrategistModel)
 	}
 	if row.StrategistIntervalSeconds != 14400 {
@@ -143,7 +145,7 @@ func TestSeedSpec_ToAgentRowAppliesDefaults(t *testing.T) {
 	if row.StrategistPrompt == "" {
 		t.Error("default prompt empty")
 	}
-	if string(row.StrategyConfig) != `{}` {
+	if string(row.StrategyConfig) != string(tasks.DefaultConfigJSON("momentum", "solana")) {
 		t.Errorf("default config = %q", row.StrategyConfig)
 	}
 	if row.CapitalAllocated != 50 {
@@ -241,5 +243,23 @@ func TestDefaultPromptFor_KnownTaskTypes(t *testing.T) {
 		if defaultPromptFor(tt) == "" {
 			t.Errorf("missing default prompt for %s", tt)
 		}
+	}
+}
+
+func TestParseSeedYAML_AcceptsSmallTreasuryFile(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "seed.small.yaml.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs, err := ParseSeedYAML(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0.0
+	for _, s := range specs {
+		total += s.CapitalUSD
+	}
+	if total > 30 {
+		t.Fatalf("small treasury should hold at most $30, got $%.2f", total)
 	}
 }

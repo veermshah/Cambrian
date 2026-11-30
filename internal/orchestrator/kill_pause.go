@@ -61,6 +61,26 @@ type AgentSnapshot struct {
 	// true, pause shadow nodes (spec line 520 + line 587: "budget tight"
 	// → pause). NodeClass distinguishes shadow vs funded.
 	NodeClass string // "shadow" | "funded"
+
+	// Reproduction inputs (spec line 523 + ReproductionPolicy gates).
+	ProfitableEpochs int     // lifetime count of epochs with positive net profit
+	ChildrenCount    int     // lifetime offspring materialized from this agent
+	LLMCostWindowUSD float64 // LLM spend over the window, for BrainEfficiency
+	SignalAccuracy   float64 // fraction of correct intel broadcasts, 0 when unknown
+
+	// Clade record (Huxley-Gödel Machine style): profitable and losing
+	// epochs summed over this agent and every descendant, dead ones
+	// included. Parent selection samples from Beta(1+wins, 1+losses), so
+	// a lineage that keeps producing winners is bred more, even when the
+	// parent itself is middling.
+	CladeProfitableEpochs int
+	CladeLosingEpochs     int
+
+	// LifetimeNetUSD is net profit since birth. A losing streak only
+	// kills an agent that is also down over its life: a liquidation
+	// hunter that bleeds rent through calm weeks and earns in crashes is
+	// lumpy, not broken. Unknown (zero) keeps the old behaviour.
+	LifetimeNetUSD float64
 }
 
 // LifecyclePolicyConfig pins the thresholds DeterministicPolicy uses.
@@ -139,7 +159,7 @@ func killReason(now time.Time, cfg LifecyclePolicyConfig, s AgentSnapshot) (stri
 	if s.Drawdown >= cfg.MaxDrawdownFraction {
 		return "max_drawdown_exceeded", true
 	}
-	if s.ConsecutiveLosingEpochs >= cfg.MaxConsecutiveLosingEpochs {
+	if s.ConsecutiveLosingEpochs >= cfg.MaxConsecutiveLosingEpochs && s.LifetimeNetUSD <= 0 {
 		return "consecutive_losing_epochs", true
 	}
 	if s.OperatingDebtUSD > cfg.MaxOperatingDebtUSD {

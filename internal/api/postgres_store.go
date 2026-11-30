@@ -88,10 +88,10 @@ func (s *PostgresStore) GetAgent(ctx context.Context, id string) (AgentDetail, e
     `
 	var d AgentDetail
 	var (
-		parent     string
-		strategy   []byte
-		bandits    []byte
-		learned    []byte
+		parent   string
+		strategy []byte
+		bandits  []byte
+		learned  []byte
 	)
 	err := s.pool.QueryRow(ctx, q, id).Scan(
 		&d.ID, &d.Name, &d.Chain, &d.TaskType, &d.NodeClass, &d.Status, &d.HealthState,
@@ -423,10 +423,10 @@ func (s *PostgresStore) GetCircuitBreaker(ctx context.Context) (CircuitBreakerSt
         FROM epochs ORDER BY epoch_number DESC LIMIT 1
     `
 	var (
-		state    CircuitBreakerState
-		tripped  bool
-		regime   string
-		seenAt   time.Time
+		state   CircuitBreakerState
+		tripped bool
+		regime  string
+		seenAt  time.Time
 	)
 	err := s.pool.QueryRow(ctx, q).Scan(&tripped, &regime, &seenAt)
 	if errors.Is(err, pgx.ErrNoRows) {

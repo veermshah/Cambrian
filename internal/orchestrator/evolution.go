@@ -2,10 +2,13 @@ package orchestrator
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"sort"
 
 	"github.com/veermshah/cambrian/internal/agent"
+	"github.com/veermshah/cambrian/internal/agent/tasks"
+	"github.com/veermshah/cambrian/internal/llm"
 )
 
 // Mutate produces a copy of parent with one or more module mutations
@@ -45,11 +48,28 @@ func Mutate(rng *rand.Rand, parent agent.AgentGenome) agent.AgentGenome {
 func mutateTaskModule(rng *rand.Rand, g agent.AgentGenome) agent.AgentGenome {
 	if g.StrategyConfig != nil {
 		out := make(map[string]interface{}, len(g.StrategyConfig))
-		for k, v := range g.StrategyConfig {
+		// Visit keys in sorted order: ranging over the map directly made
+		// the rng draws land on different keys run to run, so Mutate was
+		// not deterministic for a given rng as documented.
+		keys := make([]string, 0, len(g.StrategyConfig))
+		for k := range g.StrategyConfig {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			v := g.StrategyConfig[k]
 			switch x := v.(type) {
 			case float64:
 				if rng.Float64() < 0.50 {
-					out[k] = clampFloat(x * uniform(rng, 0.8, 1.2))
+					m := clampFloat(x * uniform(rng, 0.8, 1.2))
+					// Configs arrive as JSON, so integer fields such as
+					// max_daily_trades decode as float64. Keep integral
+					// values integral, or the task's json.Unmarshal into
+					// an int field rejects the child's config.
+					if x == math.Trunc(x) {
+						m = math.Round(m)
+					}
+					out[k] = m
 				} else {
 					out[k] = x
 				}
@@ -70,11 +90,18 @@ func mutateTaskModule(rng *rand.Rand, g agent.AgentGenome) agent.AgentGenome {
 		g.StrategyConfig = out
 	}
 
+	chainBefore, taskBefore := g.Chain, g.TaskType
 	if g.ReproductionPolicy.AllowChainMutation && rng.Float64() < 0.05 {
 		g.Chain = swapChain(rng, g.Chain)
 	}
 	if g.ReproductionPolicy.AllowTaskTypeMutation && rng.Float64() < 0.05 {
 		g.TaskType = swapTaskType(rng, g.TaskType)
+	}
+	// A config names its chain, pair and protocols, so a child that moved
+	// chain or task starts from that combination's defaults instead of
+	// inheriting a config its new task would reject.
+	if g.Chain != chainBefore || g.TaskType != taskBefore {
+		g.StrategyConfig = tasks.DefaultConfig(g.TaskType, g.Chain)
 	}
 	return g
 }
@@ -212,16 +239,12 @@ func swapTaskType(rng *rand.Rand, current string) string {
 	return options[rng.IntN(len(options))]
 }
 
-// swapModel picks uniformly from the registered LLM models. Cost-adjusted
-// weighting comes in chunk 19.
+// swapModel picks a strategist model from llm.EvolvableModels: the
+// current Claude family, plus OpenAI models only when an OpenAI key is
+// configured. Agents pay for their own tokens, so selection decides
+// whether Opus-level reasoning earns its price over Haiku for a niche.
 func swapModel(rng *rand.Rand, current string) string {
-	options := []string{
-		"claude-haiku-4-5-20251001",
-		"claude-sonnet-4-6",
-		"claude-opus-4-7",
-		"gpt-4o",
-		"gpt-4o-mini",
-	}
+	options := llm.EvolvableModels()
 	return options[rng.IntN(len(options))]
 }
 

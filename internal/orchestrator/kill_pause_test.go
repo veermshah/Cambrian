@@ -55,6 +55,17 @@ func TestPolicy_KillOnConsecutiveLosingEpochs(t *testing.T) {
 	}
 }
 
+func TestPolicy_LosingStreakSparesLifetimeProfitableAgent(t *testing.T) {
+	s := healthySnapshot()
+	s.ConsecutiveLosingEpochs = 5
+	s.LifetimeNetUSD = 20 // a lumpy earner: down five epochs, up overall
+	for _, a := range DeterministicLifecyclePolicy(time.Now(), LifecyclePolicyConfig{}, []AgentSnapshot{s}, false) {
+		if a.Kind == ActionKill {
+			t.Fatalf("killed a lifetime-profitable agent: %+v", a)
+		}
+	}
+}
+
 func TestPolicy_KillOnDebt(t *testing.T) {
 	s := healthySnapshot()
 	s.OperatingDebtUSD = 10.0

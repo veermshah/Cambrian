@@ -18,8 +18,8 @@ import (
 // inject a FakeLLMClient under whatever model name they care about.
 
 var (
-	regMu       sync.RWMutex
-	overrides   = map[string]LLMClient{}
+	regMu           sync.RWMutex
+	overrides       = map[string]LLMClient{}
 	anthropicAPIKey string
 	openaiAPIKey    string
 )
@@ -104,5 +104,28 @@ func listModelsLocked() []string {
 		out = append(out, k)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// DefaultStrategistModel is the strategist model for agents created
+// without one: the cheapest current Claude model, since every agent pays
+// for its own strategist calls out of its ledger.
+const DefaultStrategistModel = "claude-haiku-5-5"
+
+// claudeFamily is the current Claude generation that evolution draws
+// strategist models from.
+var claudeFamily = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
+
+// EvolvableModels returns the models a mutation may assign to an agent:
+// the current Claude family always, plus OpenAI models when an OpenAI
+// key is configured, so evolution never assigns a model the swarm
+// cannot call.
+func EvolvableModels() []string {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	out := append([]string(nil), claudeFamily...)
+	if openaiAPIKey != "" {
+		out = append(out, "gpt-4o-mini", "gpt-4o")
+	}
 	return out
 }

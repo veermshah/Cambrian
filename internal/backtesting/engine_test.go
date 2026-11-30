@@ -15,8 +15,8 @@ import (
 // the engine has no business deciding strategy logic here, the fixture
 // owns it.
 type fixtureTask struct {
-	pnls       []float64
-	emitted    int
+	pnls        []float64
+	emitted     int
 	positionUSD float64
 }
 
@@ -40,7 +40,7 @@ func (t *fixtureTask) RunTick(_ context.Context) ([]tasks.Trade, error) {
 func (t *fixtureTask) GetStateSummary(context.Context) (map[string]interface{}, error) {
 	return nil, nil
 }
-func (t *fixtureTask) ApplyAdjustments(map[string]interface{}) error    { return nil }
+func (t *fixtureTask) ApplyAdjustments(map[string]interface{}) error     { return nil }
 func (t *fixtureTask) GetPositionValue(context.Context) (float64, error) { return t.positionUSD, nil }
 func (t *fixtureTask) CloseAllPositions(context.Context) ([]tasks.Trade, error) {
 	return nil, nil
@@ -181,7 +181,7 @@ func (t *dailyFixtureTask) RunTick(_ context.Context) ([]tasks.Trade, error) {
 func (t *dailyFixtureTask) GetStateSummary(context.Context) (map[string]interface{}, error) {
 	return nil, nil
 }
-func (t *dailyFixtureTask) ApplyAdjustments(map[string]interface{}) error    { return nil }
+func (t *dailyFixtureTask) ApplyAdjustments(map[string]interface{}) error     { return nil }
 func (t *dailyFixtureTask) GetPositionValue(context.Context) (float64, error) { return 0, nil }
 func (t *dailyFixtureTask) CloseAllPositions(context.Context) ([]tasks.Trade, error) {
 	return nil, nil

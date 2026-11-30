@@ -5,15 +5,23 @@
 package config
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config is the typed view of every environment variable the swarm reads.
+// NetworkMainnetReadOnly matches chain.NetworkMainnetReadOnly.
+const NetworkMainnetReadOnly = "mainnet-readonly"
+
 type Config struct {
 	// Network selects which chain endpoints + behavior the system uses.
-	// Must be "devnet" or "mainnet". First 30 days are devnet only.
+	// "devnet" uses test networks; "mainnet-readonly" reads mainnet at
+	// real prices through clients that cannot send a transaction (agents
+	// paper-trade); "mainnet" is still refused by the chain factories.
 	Network string
 
 	// DatabaseURL is the Supabase direct connection (port 5432). Used by
@@ -32,8 +40,17 @@ type Config struct {
 	OpenAIAPIKey          string
 	HeliusDevnetURL       string
 	AlchemyBaseSepoliaURL string
-	TelegramBotToken      string
-	TelegramChatID        string
+	// Mainnet RPCs for NETWORK=mainnet-readonly; public endpoints when unset.
+	HeliusMainnetURL  string
+	BaseMainnetRPCURL string
+	// PublicFeed exposes an unauthenticated, read-only /public/live
+	// summary for the showcase site (PUBLIC_FEED=1).
+	PublicFeed bool
+	// CORSOrigins allowed to read the API from a browser (CORS_ORIGINS,
+	// comma separated).
+	CORSOrigins      []string
+	TelegramBotToken string
+	TelegramChatID   string
 
 	// MasterEncryptionKey is a 32-byte key encoded as 64 hex chars.
 	// Wallet keys are encrypted at rest with AES-256-GCM under this key.
@@ -43,12 +60,22 @@ type Config struct {
 	// Defaults to 100.
 	MonthlyBudgetUSD float64
 
+	// OrchestratorModel is the Claude model behind the epoch-level calls:
+	// offspring quality checks, the bull/bear/synthesis review and
+	// postmortems. Defaults to claude-opus-5-5. Agent strategists use the
+	// model in their own genome, which evolution can change.
+	OrchestratorModel string
+
 	// LogLevel is one of debug | info | warn | error. Defaults to "info".
 	LogLevel string
 
 	// APIKey gates the dashboard API via the X-Api-Key header.
 	APIKey string
 }
+
+// DefaultOrchestratorModel is the orchestrator's Claude model when
+// ORCHESTRATOR_MODEL is unset.
+const DefaultOrchestratorModel = "claude-opus-5-5"
 
 // Load reads, validates, and returns the configuration. Returns an error
 // naming any missing required variable or invalid value.
@@ -71,15 +98,17 @@ func Load() (*Config, error) {
 	}
 
 	switch cfg.Network {
-	case "devnet", "mainnet":
+	case "devnet", "mainnet", NetworkMainnetReadOnly:
 		// ok
 	default:
-		return nil, fmt.Errorf("invalid NETWORK %q: must be devnet or mainnet", cfg.Network)
+		return nil, fmt.Errorf("invalid NETWORK %q: must be devnet, %s or mainnet", cfg.Network, NetworkMainnetReadOnly)
 	}
 
-	if len(cfg.MasterEncryptionKey) != 64 {
-		return nil, fmt.Errorf("MASTER_ENCRYPTION_KEY must be 64 hex chars (32 bytes), got %d chars", len(cfg.MasterEncryptionKey))
+	key, err := normalizeMasterKey(cfg.MasterEncryptionKey)
+	if err != nil {
+		return nil, err
 	}
+	cfg.MasterEncryptionKey = key
 
 	cfg.DatabasePoolURL = os.Getenv("DATABASE_POOL_URL")
 	if cfg.DatabasePoolURL == "" {
@@ -90,8 +119,21 @@ func Load() (*Config, error) {
 	cfg.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY")
 	cfg.HeliusDevnetURL = os.Getenv("HELIUS_DEVNET_URL")
 	cfg.AlchemyBaseSepoliaURL = os.Getenv("ALCHEMY_BASE_SEPOLIA_URL")
+	cfg.HeliusMainnetURL = os.Getenv("HELIUS_MAINNET_URL")
+	cfg.BaseMainnetRPCURL = os.Getenv("BASE_MAINNET_RPC_URL")
+	cfg.PublicFeed = os.Getenv("PUBLIC_FEED") == "1" || os.Getenv("PUBLIC_FEED") == "true"
+	for _, o := range strings.Split(os.Getenv("CORS_ORIGINS"), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			cfg.CORSOrigins = append(cfg.CORSOrigins, o)
+		}
+	}
 	cfg.TelegramBotToken = os.Getenv("TELEGRAM_BOT_TOKEN")
 	cfg.TelegramChatID = os.Getenv("TELEGRAM_CHAT_ID")
+
+	cfg.OrchestratorModel = os.Getenv("ORCHESTRATOR_MODEL")
+	if cfg.OrchestratorModel == "" {
+		cfg.OrchestratorModel = DefaultOrchestratorModel
+	}
 
 	cfg.LogLevel = os.Getenv("LOG_LEVEL")
 	if cfg.LogLevel == "" {
@@ -108,4 +150,17 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// normalizeMasterKey accepts the 32-byte master key as 64 hex chars or
+// as standard base64 (the form hosts like Render generate), and returns
+// it as hex, which is what every consumer decodes.
+func normalizeMasterKey(v string) (string, error) {
+	if b, err := hex.DecodeString(v); err == nil && len(b) == 32 {
+		return v, nil
+	}
+	if b, err := base64.StdEncoding.DecodeString(v); err == nil && len(b) == 32 {
+		return hex.EncodeToString(b), nil
+	}
+	return "", fmt.Errorf("MASTER_ENCRYPTION_KEY must be 32 bytes as 64 hex chars or base64, got %d chars", len(v))
 }

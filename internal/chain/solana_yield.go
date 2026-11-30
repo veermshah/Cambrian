@@ -6,23 +6,29 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// MarginFi and Kamino each publish a JSON API with current pool / bank
-// rates. We hit those APIs from GetYieldRates rather than scanning every
-// reserve account on chain — the strategist only needs APY snapshots,
-// updated every few minutes.
+// MarginFi (now run by Project 0) and Kamino each publish a JSON API
+// with current bank / reserve rates. We read those rather than scanning
+// reserve accounts on chain: the strategist only needs APY snapshots.
+// Both return APYs as fractions (0.05 is 5%) and numbers as strings.
 //
 // URLs default to the public mainnet endpoints; tests and devnet
 // integrations override via chain.Config.Extra: the keys
 // "marginfi_yield_url" and "kamino_yield_url".
 
 const (
-	defaultMarginFiYieldURL = "https://api.marginfi.com/v2/banks"
-	defaultKaminoYieldURL   = "https://api.kamino.finance/v2/markets"
-	yieldHTTPTimeout        = 10 * time.Second
+	// Project 0's public bank metrics (marginfi banks have scope "p0").
+	defaultMarginFiYieldURL = "https://api.0.xyz/v0/bankMetrics"
+	// Kamino's primary lending market.
+	defaultKaminoYieldURL = "https://api.kamino.finance/kamino-market/7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF/reserves/metrics?env=mainnet-beta"
+	yieldHTTPTimeout      = 10 * time.Second
+	// Pools below this size quote noisy APYs (a $5 bank at 75%), so the
+	// strategist never sees them.
+	minYieldTVLUSD = 10_000
 )
 
 type yieldClient struct {
@@ -73,11 +79,11 @@ func (y *yieldClient) fetch(ctx context.Context, protocols []string) ([]YieldRat
 
 type marginFiBankResp struct {
 	Banks []struct {
-		Address     string  `json:"address"`
-		MintSymbol  string  `json:"mintSymbol"`
-		LendingAPY  float64 `json:"lendingApy"`
-		BorrowAPY   float64 `json:"borrowApy"`
-		TotalDeposits float64 `json:"totalDeposits"`
+		Symbol           string      `json:"symbol"`
+		Scope            string      `json:"scope"`
+		Priced           bool        `json:"priced"`
+		DepositAPY       json.Number `json:"depositApy"`
+		TotalDepositsUSD json.Number `json:"totalDepositsUsd"`
 	} `json:"banks"`
 }
 
@@ -90,32 +96,22 @@ func (y *yieldClient) fetchMarginFi(ctx context.Context) ([]YieldRate, error) {
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("marginfi yield: decode: %w", err)
 	}
-	now := time.Now().UTC()
-	out := make([]YieldRate, 0, len(parsed.Banks))
+	best := newBestRates("marginfi")
 	for _, b := range parsed.Banks {
-		if b.MintSymbol == "" {
+		// Other scopes (kamino, juplend) are Project 0 wrappers around
+		// other protocols' reserves, not marginfi banks.
+		if !b.Priced || (b.Scope != "" && b.Scope != "p0") {
 			continue
 		}
-		out = append(out, YieldRate{
-			Chain:     "solana",
-			Protocol:  "marginfi",
-			Asset:     b.MintSymbol,
-			APY:       b.LendingAPY,
-			TVL:       b.TotalDeposits,
-			UpdatedAt: now,
-		})
+		best.add(b.Symbol, num(b.DepositAPY), num(b.TotalDepositsUSD))
 	}
-	return out, nil
+	return best.rates(), nil
 }
 
-type kaminoMarketResp struct {
-	Markets []struct {
-		Reserves []struct {
-			Symbol     string  `json:"symbol"`
-			SupplyAPY  float64 `json:"supplyApy"`
-			TotalSupply float64 `json:"totalSupplyUsd"`
-		} `json:"reserves"`
-	} `json:"markets"`
+type kaminoReserve struct {
+	LiquidityToken string      `json:"liquidityToken"`
+	SupplyAPY      json.Number `json:"supplyApy"`
+	TotalSupplyUSD json.Number `json:"totalSupplyUsd"`
 }
 
 func (y *yieldClient) fetchKamino(ctx context.Context) ([]YieldRate, error) {
@@ -123,28 +119,59 @@ func (y *yieldClient) fetchKamino(ctx context.Context) ([]YieldRate, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kamino yield: %w", err)
 	}
-	var parsed kaminoMarketResp
+	var parsed []kaminoReserve
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("kamino yield: decode: %w", err)
 	}
-	now := time.Now().UTC()
-	out := make([]YieldRate, 0)
-	for _, m := range parsed.Markets {
-		for _, r := range m.Reserves {
-			if r.Symbol == "" {
-				continue
-			}
-			out = append(out, YieldRate{
-				Chain:     "solana",
-				Protocol:  "kamino",
-				Asset:     r.Symbol,
-				APY:       r.SupplyAPY,
-				TVL:       r.TotalSupply,
-				UpdatedAt: now,
-			})
-		}
+	best := newBestRates("kamino")
+	for _, r := range parsed {
+		best.add(r.LiquidityToken, num(r.SupplyAPY), num(r.TotalSupplyUSD))
 	}
-	return out, nil
+	return best.rates(), nil
+}
+
+// bestRates keeps one row per asset: the highest-APY pool that clears
+// minYieldTVLUSD. Both protocols list several pools per token.
+type bestRates struct {
+	protocol string
+	order    []string
+	by       map[string]YieldRate
+	now      time.Time
+}
+
+func newBestRates(protocol string) *bestRates {
+	return &bestRates{protocol: protocol, by: map[string]YieldRate{}, now: time.Now().UTC()}
+}
+
+func (b *bestRates) add(symbol string, apy, tvl float64) {
+	if symbol == "" || tvl < minYieldTVLUSD {
+		return
+	}
+	cur, ok := b.by[symbol]
+	if ok && cur.APY >= apy {
+		return
+	}
+	if !ok {
+		b.order = append(b.order, symbol)
+	}
+	b.by[symbol] = YieldRate{Chain: "solana", Protocol: b.protocol, Asset: symbol, APY: apy, TVL: tvl, UpdatedAt: b.now}
+}
+
+func (b *bestRates) rates() []YieldRate {
+	out := make([]YieldRate, 0, len(b.order))
+	for _, s := range b.order {
+		out = append(out, b.by[s])
+	}
+	return out
+}
+
+// num parses a JSON number that may arrive quoted; bad values read as 0.
+func num(n json.Number) float64 {
+	f, err := strconv.ParseFloat(strings.Trim(string(n), `"`), 64)
+	if err != nil {
+		return 0
+	}
+	return f
 }
 
 func (y *yieldClient) do(ctx context.Context, url string) ([]byte, error) {

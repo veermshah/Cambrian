@@ -24,12 +24,12 @@ import (
 // "solana" into the global registry. Mainnet network values are rejected
 // until the launch chunk flips the gate.
 type SolanaClient struct {
-	network    string
-	rpc        *rpc.Client
-	jupiter    *jupiterClient
-	yield      *yieldClient
-	masterKey  []byte // for unsealing wallets at swap time
-	mintCache  map[string]uint8
+	network   string
+	rpc       *rpc.Client
+	jupiter   *jupiterClient
+	yield     *yieldClient
+	masterKey []byte // for unsealing wallets at swap time
+	mintCache map[string]uint8
 }
 
 var _ ChainClient = (*SolanaClient)(nil)
@@ -45,14 +45,18 @@ func solanaFactory(cfg Config) (ChainClient, error) {
 	if cfg.Network == "" {
 		cfg.Network = "devnet"
 	}
+	readOnlyMainnet := cfg.Network == NetworkMainnetReadOnly
 	rpcURL := cfg.RPCURL
 	if rpcURL == "" {
 		rpcURL = rpc.DevNet_RPC
+		if readOnlyMainnet {
+			rpcURL = rpc.MainNetBeta_RPC
+		}
 	}
 	c := &SolanaClient{
 		network:   cfg.Network,
 		rpc:       rpc.New(rpcURL),
-		jupiter:   newJupiterClient(cfg.Extra["jupiter_url"]),
+		jupiter:   newJupiterClient(cfg.Extra["jupiter_url"]).withAPIKey(cfg.Extra["jupiter_api_key"]),
 		yield:     newYieldClient(cfg.Extra),
 		mintCache: map[string]uint8{},
 	}
@@ -71,6 +75,9 @@ func solanaFactory(cfg Config) (ChainClient, error) {
 	c.mintCache[wrappedSOLMint] = 9
 	c.mintCache["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"] = 6 // mainnet USDC
 	c.mintCache["Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"] = 6 // mainnet USDT
+	if readOnlyMainnet {
+		return readOnlyFor(c, cfg.Extra), nil
+	}
 	return c, nil
 }
 
@@ -128,6 +135,7 @@ func (s *SolanaClient) GetTokenBalance(ctx context.Context, address, tokenAddr s
 }
 
 func (s *SolanaClient) GetQuote(ctx context.Context, tokenIn, tokenOut string, amount float64) (*Quote, error) {
+	tokenIn, tokenOut = resolveSolanaToken(tokenIn), resolveSolanaToken(tokenOut)
 	decIn, err := s.decimalsFor(ctx, tokenIn)
 	if err != nil {
 		return nil, err
@@ -199,7 +207,7 @@ func (s *SolanaClient) ExecuteSwap(ctx context.Context, quote *Quote, wallet *Wa
 			return nil, fmt.Errorf("solana: simulate swap: %w", err)
 		}
 		return &TxResult{
-			Success: sim != nil && sim.Value != nil && sim.Value.Err == nil,
+			Success:   sim != nil && sim.Value != nil && sim.Value.Err == nil,
 			Signature: "dry-run",
 		}, nil
 	}

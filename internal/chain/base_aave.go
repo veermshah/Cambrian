@@ -64,7 +64,9 @@ query Liquidatable($limit: Int!) {
 type aaveSubgraphResp struct {
 	Data struct {
 		UserReserves []struct {
-			User    struct{ ID string `json:"id"` } `json:"user"`
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
 			Reserve struct {
 				Symbol                  string `json:"symbol"`
 				UnderlyingAsset         string `json:"underlyingAsset"`
@@ -122,14 +124,14 @@ func (a *aaveClient) fetchPositions(ctx context.Context, limit int) ([]LendingPo
 		coll, _ := strconv.ParseFloat(r.CurrentATokenBalance, 64)
 		bonusBps, _ := strconv.ParseFloat(r.Reserve.ReserveLiquidationBonus, 64)
 		out = append(out, LendingPosition{
-			Chain:           "base",
-			Protocol:        "aave",
-			Owner:           r.User.ID,
-			CollateralAsset: r.Reserve.UnderlyingAsset,
-			CollateralAmt:   coll,
-			DebtAsset:       r.Reserve.UnderlyingAsset,
-			DebtAmt:         debt,
-			HealthFactor:    0, // computed by chunk 26 via Pool.getUserAccountData
+			Chain:            "base",
+			Protocol:         "aave",
+			Owner:            r.User.ID,
+			CollateralAsset:  r.Reserve.UnderlyingAsset,
+			CollateralAmt:    coll,
+			DebtAsset:        r.Reserve.UnderlyingAsset,
+			DebtAmt:          debt,
+			HealthFactor:     0, // computed by chunk 26 via Pool.getUserAccountData
 			LiquidationBonus: bonusBps,
 		})
 	}
