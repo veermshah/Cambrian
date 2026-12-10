@@ -22,7 +22,8 @@ the history shown on the Live page since Nov 29.
 - Free plan: 100 CU-hours a month per project and 1 GB storage. At 0.25 CU
   that is about 400 awake hours a month, roughly 13 hours a day. The
   database only wakes while the Render service runs, so keep
-  `.github/workflows/keep-awake.yml` to about 12 hours a day. When the
+  `.github/workflows/keep-awake.yml` at 12 hours a day (8 AM to 8 PM
+  Central; this branch sets that). When the
   allowance runs out Neon suspends the compute until the next month; data
   is kept.
 
