@@ -27,7 +27,7 @@ Free-tier limits (render.com/docs/free, Nov 29, 2026):
   requests and takes about a minute to wake. While asleep the agents do
   not tick. Set the repo variable `CAMBRIAN_HEALTH_URL` to
   `https://cambrian.onrender.com/healthz` to have
-  `.github/workflows/keep-awake.yml` keep it up 16 hours a day (scheduled
+  `.github/workflows/keep-awake.yml` keep it up 12 hours a day, 8 AM to 8 PM Central, which keeps Neon under its free compute hours (scheduled
   workflows only run from the default branch).
 - **Hours:** 750 free instance hours a month per workspace, shared by
   every free web service in it. Round the clock would use all of them.

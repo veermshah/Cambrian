@@ -5,14 +5,15 @@
 # Opt-in: set the repository variable CAMBRIAN_HEALTH_URL to the
 # service's /healthz URL. Unset, every run is a no-op.
 #
-# Hours: 12:00 to 03:59 UTC (16h a day, about 500h a month), which leaves
-# part of Render's 750 free hours for other free services in the same
+# Hours: 14:00 to 01:59 UTC (8 AM to 8 PM Central, 12h a day, about 370h
+# a month). That keeps the Neon Free database under its 100 CU-hours a
+# month at 0.25 CU and leaves Render free hours for other services in the
 # workspace. Scheduled workflows only run from the default branch.
 name: keep-awake
 
 on:
   schedule:
-    - cron: "*/10 0-3,12-23 * * *"
+    - cron: "*/10 0-1,14-23 * * *"
   workflow_dispatch:
 
 permissions: {}

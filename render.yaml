@@ -20,7 +20,7 @@ services:
     runtime: docker
     plan: free
     region: oregon
-    branch: improve/evolution-loop-claude-showcase
+    branch: main
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
     envVars:
