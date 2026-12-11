@@ -8,8 +8,10 @@ liquidations mostly go to faster bots.
 
 ## Free: Render (running now)
 
-`render.yaml` is a Render Blueprint for a free web service, a free
-Postgres and a free Key Value. The service's start command (`cmd/start`)
+`render.yaml` is a Render Blueprint for a free web service and a free
+Key Value. Postgres is on Neon's free plan; set its connection string as
+`DATABASE_URL` in the Render dashboard (the Blueprint marks it
+`sync: false`). The service's start command (`cmd/start`)
 applies migrations, creates the treasury rows, seeds
 `seed.small.yaml.example`, then runs the swarm, so a fresh database needs
 no manual steps. Every step is idempotent, so restarts are safe.
@@ -29,9 +31,11 @@ Free-tier limits (render.com/docs/free, Nov 29, 2026):
   workflows only run from the default branch).
 - **Hours:** 750 free instance hours a month per workspace, shared by
   every free web service in it. Round the clock would use all of them.
-- **Postgres:** the free database expires 30 days after creation, then
-  has a 14-day grace period before deletion. Upgrade it or recreate it
-  before then; the start command re-seeds a new one.
+- **Postgres (Neon free):** 1 GB of storage and 100 compute-hours a
+  month. The compute sleeps after 5 idle minutes, so it only runs while
+  the swarm is awake. If the month's hours run out, Neon pauses the
+  database until the next month instead of billing. Render's own free
+  Postgres expires after 30 days, which is why it isn't used.
 - **Key Value:** nothing persists across restarts. The swarm only uses it
   for pub/sub and the kill switch, so a restart clears a set kill switch.
 - **Memory:** 512 MB. Finding liquidations means scanning every
