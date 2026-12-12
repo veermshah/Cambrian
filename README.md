@@ -1,5 +1,13 @@
 # Cambrian
 
+A Go-based evolutionary swarm of DeFi trading agents on Solana and Base that breeds, screens, and retires agent genomes across epochs.
+
+![Cambrian showcase: epoch replay, family tree lineage, and market timeline](docs/media/cambrian-showcase.gif)
+
+**27K lines of Go, 642 tests in CI, chain adapters for 6 protocols across Solana and Base. Devnet and testnet only, no real money.**
+
+[Live demo](https://cambrian-phi.vercel.app) | [Write-up](https://veermickey.com/projects/cambrian/)
+
 A self-evolving swarm of DeFi trading agents on Solana and Base, written in Go.
 
 Each agent is a **genome**: a task (yield rotation, liquidity provision,
