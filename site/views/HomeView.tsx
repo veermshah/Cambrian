@@ -14,6 +14,8 @@ import { treeData } from "@/lib/phylo";
 import type { AgentRecord, RunBundle, TaskType } from "@/lib/run-bundle";
 
 const n = (a: AgentRecord, key: string) => Number(a.genome.strategy_config[key]);
+/** Where the i-th animal stands around the title on a wide screen: seven above, four down each side, seven below. */
+const cell = (i: number) => (i < 7 ? `1 / ${i + 1}` : i < 15 ? `${2 + ((i - 7) >> 1)} / ${i % 2 ? 1 : 7}` : `6 / ${i - 14}`);
 const pct = (x: number) => `${Number((x * 100).toFixed(1))}%`;
 
 export default function HomeView({ bundle }: { bundle: RunBundle }) {
@@ -25,7 +27,7 @@ export default function HomeView({ bundle }: { bundle: RunBundle }) {
   // Everything below is picked from the recorded run, not written by hand.
   const model = agents.find((a) => a.task_type === "momentum" && a.chain === "solana") ?? agents[0];
   const labels: Label[] = [
-    { spot: "eye", title: "Its eyes", text: `are its adviser, ${modelLabel(model.model)}` },
+    { spot: "eye", title: "Its eyes", text: `are the Claude model that advises it, ${modelLabel(model.model)}` },
     { spot: "limb", title: "Each pair of limbs", text: `is a trade it may make in a day: up to ${n(model, "max_daily_trades")}` },
     { spot: "tail", title: "Its tail", text: `is where it gives up: it cuts losses at ${pct(n(model, "stop_loss_per_trade_pct"))}` },
   ];
@@ -33,7 +35,8 @@ export default function HomeView({ bundle }: { bundle: RunBundle }) {
     const chain = i % 2 ? "base" : "solana";
     return { task, agent: agents.find((a) => a.task_type === task && a.chain === chain) ?? agents.find((a) => a.task_type === task) };
   });
-  const lost = dead[0];
+  // The shortest life makes the shortest set of books.
+  const lost = [...dead].sort((a, b) => a.equity.length - b.equity.length)[0];
   const child = born.find((a) => a.parent_id && Object.keys(mutationTints(byId.get(a.parent_id)!, a)).length > 1) ?? born[0];
   const parent = child && byId.get(child.parent_id!);
   const wins = holdouts.runs.filter((r) => r.evolved > r.founders).length;
@@ -43,11 +46,6 @@ export default function HomeView({ bundle }: { bundle: RunBundle }) {
       <section className="wrap title-plate">
         <Plate>
           <div className="frieze">
-            {agents.slice(0, 22).map((a, i) => (
-              <Link key={a.id} href={`/agents/${a.id}/`} className={`frieze-${i}`} aria-label={`${a.name}${a.status === "dead" ? ", dead" : ""}`}>
-                <Specimen {...bodyOf(a)} dead={a.status === "dead"} faces={i % 2 ? "right" : "left"} />
-              </Link>
-            ))}
             <div className="frieze-title">
               <h1>
                 <EngravedTitle text="CAMBRIAN" />
@@ -63,6 +61,11 @@ export default function HomeView({ bundle }: { bundle: RunBundle }) {
                 <Link href="/grow/" className="btn btn-quiet">Grow your own</Link>
               </p>
             </div>
+            {agents.slice(0, 22).map((a, i) => (
+              <Link key={a.id} href={`/agents/${a.id}/`} style={{ "--cell": cell(i), "--order": i < 8 ? 0 : 2 } as React.CSSProperties} aria-label={`${a.name}${a.status === "dead" ? ", dead" : ""}`}>
+                <Specimen {...bodyOf(a)} dead={a.status === "dead"} faces={i % 2 ? "right" : "left"} />
+              </Link>
+            ))}
           </div>
         </Plate>
         <p className="under-plate dim">
@@ -106,12 +109,12 @@ export default function HomeView({ bundle }: { bundle: RunBundle }) {
         <ol className="steps">
           {lost && (
             <li>
-              <div className="step-art">
+              <div className="step-art step-books">
                 <table className="books">
                   <caption>The books of {lost.name}</caption>
                   <tbody>
-                    <tr><td>start</td><td>{(lost.equity[0].equity_usd + 0.05).toFixed(2)}</td></tr>
-                    {lost.equity.slice(-5).map((e) => <tr key={e.epoch}><td>day {e.epoch}</td><td>{e.equity_usd.toFixed(2)}</td></tr>)}
+                    <tr><td>start</td><td>1000.00</td></tr>
+                    {lost.equity.slice(-6).map((e) => <tr key={e.epoch}><td>day {e.epoch}</td><td>{e.equity_usd.toFixed(2)}</td></tr>)}
                   </tbody>
                 </table>
               </div>
@@ -183,13 +186,13 @@ export default function HomeView({ bundle }: { bundle: RunBundle }) {
       </section>
 
       <section className="wrap section" aria-labelledby="tree-title">
-        <h2 id="tree-title"><Fig n={6}>{bundle.epochs.length} simulated days.</Fig></h2>
+        <h2 id="tree-title"><Fig n={6}>A swarm over {bundle.epochs.length} days.</Fig></h2>
         <p className="section-lede">
           One complete run, recorded. Each line is a life, and a line that branches is a birth. {agents.length - born.length} founders
           started, {born.length} children were born and {dead.length} agents died. The market here is simulated.
         </p>
-        <Phylogeny data={treeData(bundle)} base="" scale={pnlScale(agents)} variant="hero" autoplay />
-        <p>
+        <Phylogeny data={treeData(bundle)} base="" scale={pnlScale(agents)} variant="hero" autoplay unit="Day" />
+        <p className="under-tree">
           <Link href={`/runs/${bundle.run.id}/`}>Everything about this run</Link>: every trade decision, birth, death and rejected child.
         </p>
       </section>

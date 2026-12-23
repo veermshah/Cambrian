@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Phylogeny from "@/components/Phylogeny";
+import Changes from "@/components/Changes";
 import Specimen from "@/components/Specimen";
 import { HoldoutBars } from "@/components/HoldoutBars";
 import { CHAIN_LABEL, fmtUsd, headline, pnlScale } from "@/lib/derive";
@@ -41,7 +42,12 @@ function AgentDetail({ a, bundle, onPick }: { a: AgentRecord; bundle: RunBundle;
         <dl className="traits">
           {anatomy(a).map((t) => <div key={t.part}><dt>{t.part}</dt><dd>{t.means}</dd></div>)}
         </dl>
-        {a.mutation_summary && <p className="dim">Changed from its parent: {a.mutation_summary}</p>}
+        {parent && a.genome_diff.length > 0 && (
+          <>
+            <p className="diff-title">What is different from its parent</p>
+            <Changes diff={a.genome_diff} />
+          </>
+        )}
         {lesson && <p className="lesson">{lesson.text}</p>}
       </div>
     </article>

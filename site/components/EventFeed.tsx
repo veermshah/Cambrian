@@ -60,7 +60,7 @@ export default function EventFeed({ events, base, regimes }: { events: RunEvent[
         {byEpoch.map(([epoch, list]) => (
           <li key={epoch}>
             <h3 className="feed-epoch">
-              Epoch {epoch}
+              Day {epoch}
               {regimes[epoch] && <span className={`regime-chip regime-${regimes[epoch]}`}>{regimes[epoch]}</span>}
             </h3>
             <ul>

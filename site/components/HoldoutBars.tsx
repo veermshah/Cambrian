@@ -4,8 +4,8 @@ import { fmtUsd } from "@/lib/derive";
 export function HoldoutBars({ bundle }: { bundle: RunBundle }) {
   const h = bundle.holdout;
   const rows = [
-    { label: "Evolved population", sub: `mean of ${h.evolved.length} agents`, v: h.evolved_mean_usd, cls: "bar-evolved" },
-    { label: "Seed generation", sub: `mean of ${h.seeds.length} agents, unmodified`, v: h.seeds_mean_usd, cls: "bar-seed" },
+    { label: "Evolved", sub: `mean of ${h.evolved.length} agents`, v: h.evolved_mean_usd, cls: "bar-evolved" },
+    { label: "Founders", sub: `mean of ${h.seeds.length} agents, unchanged`, v: h.seeds_mean_usd, cls: "bar-seed" },
     { label: "Buy and hold", sub: "50/50 SOL and ETH, same capital", v: h.buy_and_hold_usd, cls: "bar-hold" },
   ];
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.v)));
@@ -34,7 +34,7 @@ export function HoldoutBars({ bundle }: { bundle: RunBundle }) {
         );
       })}
       <p className="hbar-foot dim">
-        Net P&amp;L per agent over the sealed window, after LLM costs.
+        Average profit per agent over the unseen days, after its own costs.
       </p>
     </div>
   );

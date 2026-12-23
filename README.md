@@ -16,11 +16,11 @@ Mainnet is gated behind the validation suite described below.
 
 ![A recorded run: the family tree grows epoch by epoch, lineages branch and die, and each death leaves a postmortem](docs/demo.gif)
 
-**Watch a run at [cambrian-phi.vercel.app](https://cambrian-phi.vercel.app).** The showcase site in [`site/`](site/) replays recorded runs:
-the family tree growing and dying back, the leaderboard, each agent's
-strategist reasoning, every offspring proposal with its review and
-backtest, and the sealed holdout at the end. It is a static Next.js export
-and needs no backend.
+**Watch it at [cambrian-phi.vercel.app](https://cambrian-phi.vercel.app).** The site in [`site/`](site/)
+shows the live swarm trading on real prices with pretend money, lets you grow
+a swarm of your own in the browser (the Go simulator compiled to WebAssembly),
+and replays recorded runs: the family tree, each agent's life, every rejected
+child with its reason, and the sealed holdout at the end.
 
 ## Ways to run it
 
@@ -205,7 +205,8 @@ flowchart LR
 | `internal/chain` | `ChainClient` interface with Solana and Base implementations, DEX and lending adapters, shared price cache. |
 | `internal/llm` | Claude client on the official Anthropic Go SDK (prompt caching, effort, server-side fallback), optional OpenAI client, model registry, per-call cost accounting and spend cap, fake client for tests. |
 | `internal/sim` | Regime-switching market generator, shared simulated chains, run recorder and the bundle schema the site reads. |
-| `site/` | Next.js static showcase that replays recorded runs. |
+| `site/` | The Next.js website: live swarm, browser simulator, recorded runs. |
+| `cmd/sim-wasm` | The simulator compiled for the browser. Rebuild with `make wasm`. |
 | `internal/intelligence` | Typed Redis pub/sub for agent signals, per-agent signal accuracy (agents that are right get more weight), market knowledge graph with decay and contradiction handling. |
 | `internal/backtesting` | Price history collector and a replay engine over a mock chain. |
 | `internal/security` | AES-256-GCM key manager, log redactor, pre-flight transaction validator with per-chain destination allowlists. |

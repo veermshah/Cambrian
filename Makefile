@@ -1,7 +1,7 @@
 # Cambrian — top-level Make targets.
 # Use these from the repo root.
 
-.PHONY: build test e2e e2e-live vet lint tidy clean docker sim
+.PHONY: build test e2e e2e-live vet lint wasm tidy clean docker sim
 
 # Compile the swarm + seed-nodes binaries into ./bin/.
 build:
@@ -18,6 +18,13 @@ SEED ?= 7
 BUDGET ?= 5
 sim:
 	go run ./cmd/sim -seed $(SEED) -budget $(BUDGET)
+
+# Compile the simulator for the site's "Grow your own" page. Commit the
+# result; run this again whenever the simulator or the trading code changes.
+wasm:
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o /tmp/cambrian-sim.wasm ./cmd/sim-wasm
+	gzip -9 -n -c /tmp/cambrian-sim.wasm > site/public/wasm/sim.wasm.gz
+	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" site/public/wasm/
 
 # Run the unit test suite. Integration tests are gated by INTEGRATION=1.
 test:

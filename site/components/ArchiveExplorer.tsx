@@ -32,18 +32,18 @@ export default function ArchiveExplorer({ snapshots, names, models, tasks, chain
     <div className="archive">
       <div className="archive-controls">
         <label className="scrub">
-          <span>Epoch {snap.epoch}</span>
+          <span>Day {snap.epoch}</span>
           <input
             type="range"
             min={0}
             max={last}
             value={idx}
             onChange={(e) => setIdx(Number(e.target.value))}
-            aria-valuetext={`Epoch ${snap.epoch}`}
+            aria-valuetext={`Day ${snap.epoch}`}
           />
         </label>
         <p aria-live="polite">
-          {filled} of {snap.cells.length} niches hold an elite. Outlined cells changed hands this epoch.
+          {filled} of {snap.cells.length} niches are taken. Outlined ones changed hands on this day.
         </p>
       </div>
       <div className="archive-panels">

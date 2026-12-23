@@ -43,7 +43,7 @@ export function ReasoningCard({
     <article className="reasoning">
       <p className="reasoning-head">
         <Link href={href}>{agentName}</Link>
-        <span className="dim">, epoch {decision.epoch}{context ? `. ${context}` : ""}</span>
+        <span className="dim">, day {decision.epoch}{context ? `. ${context}` : ""}</span>
       </p>
       <blockquote className="reasoning-text">{decision.reasoning}</blockquote>
       <div className="reasoning-foot">

@@ -13,7 +13,7 @@ export default function TimelineView({ bundle, base }: { bundle: RunBundle; base
         <h1>Timeline</h1>
         <p className="section-lede">
           The market the swarm lived through, how the population responded, and every birth, death and rejection in
-          order. Background shading marks the market regime in each epoch.
+          order. The shading shows what the market was doing.
         </p>
         <h2>Market</h2>
         <MarketChart bundle={bundle} />

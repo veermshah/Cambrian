@@ -6,8 +6,6 @@ import Phylogeny from "@/components/Phylogeny";
 import RunHeader, { SampleNotice } from "@/components/RunHeader";
 import { HoldoutBars } from "@/components/HoldoutBars";
 import { GateFunnel } from "@/components/GateFunnel";
-import Research from "@/components/Research";
-import LivePanel from "@/components/LivePanel";
 import { ReasoningCard } from "@/components/ReasoningCard";
 
 export default function OverviewView({ bundle, base }: { bundle: RunBundle; base: string }) {
@@ -36,22 +34,9 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
         <h1 id="hero-title" className="pitch">
           {pitch}
         </h1>
-        <p className="hero-cta">
-          <Link href={`${base}/tree/`} className="btn btn-primary">
-            Explore the family tree
-          </Link>
-          <a href="https://github.com/veermshah/Cambrian" className="btn btn-quiet">
-            Read the code on GitHub
-          </a>
-        </p>
         </div>
         <SampleNotice bundle={bundle} />
-        <Phylogeny data={tree} base={base} scale={scale} variant="hero" autoplay />
-        <p className="lede">
-          Evolve the harness, not the model. Each agent is a genome: a task, a chain, a Claude model as its strategist,
-          and the settings it trades with. It pays for its own thinking out of what it earns. Every epoch the losers
-          die, the winners reproduce, and each offspring has to get past five gates before it touches capital.
-        </p>
+        <Phylogeny data={tree} base={base} scale={scale} variant="hero" autoplay unit="Day" />
         <dl className="ledger">
           <div>
             <dt>agents lived</dt>
@@ -66,33 +51,30 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
             <dd>{h.maxGen}</dd>
           </div>
           <div>
-            <dt>born by crossover</dt>
+            <dt>had two parents</dt>
             <dd>{h.crossovers}</dd>
           </div>
           <div>
-            <dt>offspring rejected at a gate</dt>
+            <dt>children turned away</dt>
             <dd>
               {h.rejected}
               <span className="of"> of {h.proposals}</span>
             </dd>
           </div>
           <div>
-            <dt>{bundle.run.brain === "claude" ? "spent on LLM calls" : "LLM cost at list price, estimated"}</dt>
+            <dt>{bundle.run.brain === "claude" ? "spent on LLM calls" : "what the advice would have cost, estimated"}</dt>
             <dd>{fmtUsd(bundle.run.llm_spend_usd, { digits: bundle.run.llm_spend_usd < 100 ? 2 : 0 })}</dd>
           </div>
         </dl>
       </section>
-
-      {/* The live swarm is not part of any recorded run, so only the front page shows it. */}
-      {base === "" && <LivePanel />}
 
       <section className="band" aria-labelledby="holdout-title">
         <div className="wrap split">
           <div>
             <h2 id="holdout-title">Tested on a market it never saw</h2>
             <p>
-              Evolution only ever saw the first {bundle.run.epoch_count} epochs. Afterwards the final population and the
-              untouched seed generation each traded a sealed window once, with the same capital, and nothing was tuned on
+              Evolution only ever saw the first {bundle.run.epoch_count} days. Afterwards the survivors and the
+              untouched founders each traded a sealed window once, with the same capital, and nothing was tuned on
               the result.
             </p>
             <p>
@@ -104,49 +86,16 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
       </section>
 
       <section className="wrap section" aria-labelledby="loop-title">
-        <h2 id="loop-title">One epoch</h2>
+        <h2 id="loop-title">Who was turned away</h2>
         <p className="section-lede">
-          Two loops run at different speeds. A fast, deterministic loop trades every few seconds. A slow loop asks each
-          agent&apos;s Claude strategist to read its recent results and adjust its own settings. Once per epoch the
-          orchestrator steps in:
+          A proposed child has to pass five checks, cheapest first, before it is allowed to trade. The{" "}
+          <Link href="/#day-title">front page</Link> explains how a day goes.
         </p>
-        <ol className="loop">
-          <li>
-            <h3>Settle</h3>
-            <p>Each agent&apos;s P&amp;L is booked net of its own LLM, RPC and infrastructure costs. Thinking is not free.</p>
-          </li>
-          <li>
-            <h3>Cull</h3>
-            <p>Agents that breach a loss limit or keep losing are paused or killed by a fixed rule, not by an LLM.</p>
-          </li>
-          <li>
-            <h3>Pick parents</h3>
-            <p>
-              Parents come from a MAP-Elites archive of niches. Thompson sampling over each lineage&apos;s record
-              favours families whose descendants keep winning, not just the current leader.
-            </p>
-          </li>
-          <li>
-            <h3>Breed</h3>
-            <p>A parent&apos;s genome is mutated, or two parents are crossed over module by module.</p>
-          </li>
-          <li>
-            <h3>Gate</h3>
-            <p>
-              Offspring must be novel, pass an LLM quality check, survive a bull and bear debate, stay profitable in a backtest, and not
-              do clearly worse than its parent.
-            </p>
-          </li>
-          <li>
-            <h3>Learn from the dead</h3>
-            <p>Each death gets an LLM postmortem. Its one-line lesson is shared with every living agent.</p>
-          </li>
-        </ol>
         <GateFunnel bundle={bundle} base={base} />
       </section>
 
       <section className="wrap section" aria-labelledby="minds-title">
-        <h2 id="minds-title">What the strategists said</h2>
+        <h2 id="minds-title">What the adviser said</h2>
         <div className="split">
           {featured && (
             <ReasoningCard
@@ -165,7 +114,7 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
               <p className="obit-head">
                 <span className="dagger big" aria-hidden="true">†</span>{" "}
                 <Link href={`${base}/agents/${fallen.id}/`}>{fallen.name}</Link>
-                <span className="dim">, died in epoch {fallen.death_epoch}</span>
+                <span className="dim">, died on day {fallen.death_epoch}</span>
               </p>
               <p className="obit-text">{fallen.obituary}</p>
               {fallenLesson && (
@@ -177,8 +126,6 @@ export default function OverviewView({ bundle, base }: { bundle: RunBundle; base
           )}
         </div>
       </section>
-
-      <Research />
     </>
   );
 }

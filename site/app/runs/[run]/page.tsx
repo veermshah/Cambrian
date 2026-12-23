@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getRun, getRunIndex } from "@/lib/data";
+import { basePathFor, getRun, getRunIndex } from "@/lib/data";
 import OverviewView from "@/views/OverviewView";
 
 export const dynamicParams = false;
@@ -13,5 +13,5 @@ export async function generateMetadata({ params }: { params: Promise<{ run: stri
 
 export default async function Page({ params }: { params: Promise<{ run: string }> }) {
   const { run } = await params;
-  return <OverviewView bundle={getRun(run)} base={`/runs/${run}`} />;
+  return <OverviewView bundle={getRun(run)} base={basePathFor(run)} />;
 }

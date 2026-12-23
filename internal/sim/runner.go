@@ -236,11 +236,7 @@ func (r *Runner) spawn(g agent.AgentGenome, origin string, parent, second *simAg
 		balance:     capital,
 		peakBalance: capital,
 	}
-	a.genus = len(r.agents) // seeds found a genus each, in order
-	if parent != nil {
-		a.genus = parent.genus
-	}
-	display := binomial(a.genus, r.cfg.Seed, id, r.usedNames)
+	display := binomial(genusOf(g.TaskType, g.Chain), r.cfg.Seed, id, r.usedNames)
 	a.strat = &agent.Strategist{
 		AgentID: id, AgentName: display, Genome: g, LLM: brain, Task: task,
 		Store: store, MaxOutputTokens: 1024,

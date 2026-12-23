@@ -32,7 +32,7 @@ func TestMain(m *testing.M) {
 
 func repoRuns(t *testing.T) string {
 	t.Helper()
-	p, err := filepath.Abs(filepath.Join("..", "..", "site", "public", "runs"))
+	p, err := filepath.Abs(filepath.Join("..", "..", "internal", "mcpserver", "testdata", "runs"))
 	if err != nil {
 		t.Fatal(err)
 	}

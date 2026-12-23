@@ -126,7 +126,7 @@ function EpochMini({
         {title}
         {note && <span className="dim"> {note}</span>}
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} per epoch`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title} per day`}>
         <EpochBands epochs={epochs} x={x} y0={mt} y1={H - mb} />
         {ticks.map((v) => (
           <g key={v}>
@@ -137,7 +137,7 @@ function EpochMini({
         {kind === "bars"
           ? epochs.map((e, i) => (
               <rect key={e.epoch} x={x(i) + 1} y={y(values[i])} width={Math.max(1, x(i + 1) - x(i) - 2)} height={Math.max(0, y(0) - y(values[i]))} fill={color}>
-                <title>{`Epoch ${e.epoch}: ${format(values[i])}`}</title>
+                <title>{`Day ${e.epoch}: ${format(values[i])}`}</title>
               </rect>
             ))
           : (
@@ -145,7 +145,7 @@ function EpochMini({
               <path d={path(epochs.map((_, i) => [x(i + 0.5), y(values[i])]))} fill="none" stroke={color} strokeWidth={2} />
               {epochs.map((e, i) => (
                 <circle key={e.epoch} cx={x(i + 0.5)} cy={y(values[i])} r={6} fill="transparent">
-                  <title>{`Epoch ${e.epoch}: ${format(values[i])}`}</title>
+                  <title>{`Day ${e.epoch}: ${format(values[i])}`}</title>
                 </circle>
               ))}
             </>
@@ -163,8 +163,8 @@ export function EpochMinis({ bundle }: { bundle: RunBundle }) {
     <div className="minis">
       <EpochMini epochs={ep} title="Living agents" values={ep.map((e) => e.alive)} kind="line" format={(v) => String(Math.round(v))} color="var(--ink)" />
       <EpochMini epochs={ep} title="Diversity" note="Gini-Simpson over niches" values={ep.map((e) => e.diversity)} kind="line" format={(v) => v.toFixed(2)} color="var(--ochre)" />
-      <EpochMini epochs={ep} title="LLM spend" note="per epoch" values={ep.map((e) => e.llm_cost_usd)} kind="bars" format={(v) => (v === 0 ? "$0" : v < 1 ? `$${v.toFixed(2)}` : v < 10 ? `$${v.toFixed(1)}` : `$${Math.round(v)}`)} color="var(--red)" />
-      <EpochMini epochs={ep} title="Population net P&L" note="cumulative" values={ep.map((e) => e.population_net_usd)} kind="line" format={(v) => fmtUsd(v, { digits: 0 })} color="var(--sea)" />
+      <EpochMini epochs={ep} title="Spent on advice" note="per day" values={ep.map((e) => e.llm_cost_usd)} kind="bars" format={(v) => (v === 0 ? "$0" : v < 1 ? `$${v.toFixed(2)}` : v < 10 ? `$${v.toFixed(1)}` : `$${Math.round(v)}`)} color="var(--red)" />
+      <EpochMini epochs={ep} title="Profit of the whole swarm" note="cumulative" values={ep.map((e) => e.population_net_usd)} kind="line" format={(v) => fmtUsd(v, { digits: 0 })} color="var(--sea)" />
     </div>
   );
 }
@@ -195,7 +195,7 @@ export function MullerPlot({ bundle, base }: { bundle: RunBundle; base: string }
   const last = N - 1;
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Muller plot: share of living agents descended from each seed lineage, per epoch.">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Muller plot: share of living agents descended from each founder, per day.">
         {layers.map((L, idx) => {
           if (L.hi.every((v, i) => v - L.lo[i] < 1e-9)) return null;
           const top = L.hi.map((v, i) => [x(i), y(v)] as Pt);
@@ -221,7 +221,7 @@ export function MullerPlot({ bundle, base }: { bundle: RunBundle; base: string }
         {[0, 0.5, 1].map((v) => (
           <text key={v} x={ml - 6} y={y(v) + 4} className="axis" textAnchor="end">{Math.round(v * 100)}%</text>
         ))}
-        <text x={ml} y={H - 6} className="axis">epoch 1</text>
+        <text x={ml} y={H - 6} className="axis">day 1</text>
         <text x={W - mr} y={H - 6} className="axis" textAnchor="end">{N}</text>
       </svg>
       <figcaption className="chart-legend">
@@ -236,7 +236,7 @@ export function MullerPlot({ bundle, base }: { bundle: RunBundle; base: string }
 export function EquityChart({ agent, bundle }: { agent: AgentRecord; bundle: RunBundle }) {
   const W = 560, H = 200, ml = 56, mr = 14, mt = 14, mb = 26;
   const pts = agent.equity;
-  if (pts.length < 1) return <p className="dim">No settled epochs yet.</p>;
+  if (pts.length < 1) return <p className="dim">No day has been settled yet.</p>;
   const start = pts[pts.length - 1].equity_usd - agent.net_pnl_usd;
   const N = bundle.run.epoch_count;
   const vals = pts.map((p) => p.equity_usd);
@@ -250,7 +250,7 @@ export function EquityChart({ agent, bundle }: { agent: AgentRecord; bundle: Run
   const lastPt = series[series.length - 1];
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Equity of ${agent.name} by epoch, starting at ${fmtUsd(start)} and ending at ${fmtUsd(vals[vals.length - 1])}.`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Equity of ${agent.name} by day, starting at ${fmtUsd(start)} and ending at ${fmtUsd(vals[vals.length - 1])}.`}>
         <EpochBands epochs={bundle.epochs} x={x} y0={mt} y1={H - mb} />
         {ticks.map((v) => (
           <g key={v}>
@@ -262,13 +262,13 @@ export function EquityChart({ agent, bundle }: { agent: AgentRecord; bundle: Run
         <path d={path(series)} fill="none" stroke={pnlColor(agent.net_pnl_usd, Math.max(10, Math.abs(agent.net_pnl_usd)))} strokeWidth={2.25} />
         {pts.map((p) => (
           <circle key={p.epoch} cx={x(p.epoch)} cy={y(p.equity_usd)} r={7} fill="transparent">
-            <title>{`Epoch ${p.epoch}: ${fmtUsd(p.equity_usd)}`}</title>
+            <title>{`Day ${p.epoch}: ${fmtUsd(p.equity_usd)}`}</title>
           </circle>
         ))}
         {agent.death_epoch && (
           <text x={lastPt[0] + 4} y={lastPt[1] + 5} className="dagger big">†</text>
         )}
-        <text x={ml} y={H - 6} className="axis">epoch 1</text>
+        <text x={ml} y={H - 6} className="axis">day 1</text>
         <text x={W - mr} y={H - 6} className="axis" textAnchor="end">{N}</text>
       </svg>
     </figure>
@@ -286,7 +286,7 @@ export function HoldoutChart({ bundle }: { bundle: RunBundle }) {
   const x = linear(lo - pad, hi + pad, ml, W - mr);
   const rows = [
     { key: "evolved", label: "Evolved population", items: h.evolved, mean: h.evolved_mean_usd, cls: "dot-evolved" },
-    { key: "seeds", label: "Seed generation", items: h.seeds, mean: h.seeds_mean_usd, cls: "dot-seed" },
+    { key: "seeds", label: "Founders", items: h.seeds, mean: h.seeds_mean_usd, cls: "dot-seed" },
   ];
   const rowY = (i: number) => mt + 30 + i * 62;
   const ticks = niceTicks(lo - pad, hi + pad, 6);

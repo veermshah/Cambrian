@@ -1,5 +1,7 @@
 "use client";
 
+import { causeInWords } from "@/lib/plain";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TreeData, TreeAgent } from "@/lib/phylo";
 import { relatives } from "@/lib/phylo";
@@ -294,21 +296,21 @@ export default function Phylogeny({ data, base, scale, variant = "full", autopla
                 {TASK_LABEL[hovered.task]}, {CHAIN_LABEL[hovered.chain]}, {modelLabel(hovered.model)}
               </span>
               <span className="tip-meta">
-                Generation {hovered.gen}, {hovered.origin === "seed" ? "founder" : `born by ${hovered.origin} in epoch ${hovered.born}`}
+                Generation {hovered.gen}, {hovered.origin === "seed" ? "founder" : `born by ${hovered.origin} on ${unit.toLowerCase()} ${hovered.born}`}
               </span>
               {hovered.summary && <span className="tip-summary">{hovered.summary}</span>}
               <span className={hovered.net >= 0 ? "pos" : "neg"}>Net {fmtUsd(hovered.net, { sign: true })} after its own costs</span>
-              {hovered.died && <span className="tip-dead">† Died in epoch {hovered.died}{hovered.cause ? `: ${hovered.cause}` : ""}</span>}
+              {hovered.died && <span className="tip-dead">† Died on {unit.toLowerCase()} {hovered.died}{hovered.cause ? `: it ${causeInWords(hovered.cause)}` : ""}</span>}
             </div>
           )}
         </div>
       </div>
-      <PhyloLegend />
+      <PhyloLegend paused={data.agents.some((a) => a.status === "paused")} />
     </figure>
   );
 }
 
-function PhyloLegend() {
+function PhyloLegend({ paused }: { paused: boolean }) {
   return (
     <figcaption className="phylo-legend">
       <span className="legend-item">
@@ -334,6 +336,11 @@ function PhyloLegend() {
       <span className="legend-item">
         <svg width="14" height="16" aria-hidden="true"><path d="M 7 2 V 14 M 3.5 5.5 H 10.5" className="dagger-mark" /></svg>Died
       </span>
+      {paused && (
+        <span className="legend-item">
+          <svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="3" className="paused-mark" /></svg>Resting at the end
+        </span>
+      )}
     </figcaption>
   );
 }

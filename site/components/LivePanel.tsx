@@ -129,11 +129,17 @@ export default function LivePanel() {
     <div className="wrap section live">
       <h1>The live swarm</h1>
       <p className="lede">
-        These agents are running now. They read real prices on Solana and Base and record the trades they would have made
+        These agents read real prices on Solana and Base and record the trades they would have made
         {feed?.notional ? ` with ${fmtUsd(feed.notional, { digits: 0 })} each` : ""}. The money is pretend, and the
         program cannot send a real transaction.
       </p>
       <Status state={state} now={now} />
+      {!feed && (
+        <p className="empty">
+          While you wait, <Link href="/grow/">grow a swarm of your own</Link> in this browser, or read about{" "}
+          <Link href="/#day-title">how a day goes</Link>.
+        </p>
+      )}
       {feed && n && (
         <>
           <dl className="ledger live-totals">

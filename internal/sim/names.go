@@ -5,15 +5,31 @@ import (
 	"hash/fnv"
 )
 
-// Agents get binomial names, the way fossils do. Each seed founds a
-// genus named after a Burgess Shale or Chengjiang animal, every
-// descendant keeps its first parent's genus, and the species epithet is
-// the agent's own. So a lineage reads as one genus on the tree.
+// Agents get binomial names, the way fossils do. The genus
+// is a Burgess Shale animal and stands for a way of trading on a chain, so
+// it matches the animal the site draws; the species epithet is the agent's
+// own.
 var genera = []string{
 	"Anomalocaris", "Opabinia", "Hallucigenia", "Wiwaxia", "Marrella",
-	"Pikaia", "Waptia", "Aysheaia", "Sidneyia", "Leanchoilia",
-	"Canadaspis", "Olenoides", "Haikouichthys", "Naraoia", "Odaraia",
-	"Burgessia", "Yohoia", "Ottoia",
+	"Pikaia", "Waptia", "Aysheaia",
+}
+
+// genusOf picks the genus for a task and chain. Tasks are in the order the
+// seeds use; within a task Solana comes first.
+func genusOf(task, chain string) string {
+	i := 0
+	switch task {
+	case "liquidity_provision":
+		i = 2
+	case "liquidation_hunting":
+		i = 4
+	case "momentum":
+		i = 6
+	}
+	if chain == "base" {
+		i++
+	}
+	return genera[i]
 }
 
 var epithets = []string{
@@ -27,11 +43,10 @@ var epithets = []string{
 	"tarda", "fulva", "viridis",
 }
 
-// binomial names an agent. genusIdx picks the genus; the epithet is a
+// binomial names an agent within its genus. The epithet is a
 // deterministic function of the run seed and agent id, so names do not
 // draw from the evolution RNG. used guards against repeats.
-func binomial(genusIdx int, runSeed uint64, id string, used map[string]bool) string {
-	genus := genera[genusIdx%len(genera)]
+func binomial(genus string, runSeed uint64, id string, used map[string]bool) string {
 	h := fnv.New64a()
 	fmt.Fprintf(h, "%d/%s", runSeed, id)
 	start := int(h.Sum64() % uint64(len(epithets)))

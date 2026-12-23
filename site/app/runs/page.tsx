@@ -3,18 +3,17 @@ import Link from "next/link";
 import { getRun, getRunIndex, getDefaultRunId } from "@/lib/data";
 import { brainLabel, fmtDate, fmtUsd, headline, modeLabel } from "@/lib/derive";
 
-export const metadata: Metadata = { title: "Runs", description: "Every published Cambrian run bundle." };
+export const metadata: Metadata = { title: "Recorded runs", description: "Complete evolutions, recorded from start to finish." };
 
 export default function RunsPage() {
   const runs = getRunIndex();
   const def = getDefaultRunId();
   return (
     <section className="wrap section">
-      <h1>Runs</h1>
+      <h1>Recorded runs</h1>
       <p className="section-lede">
-        Each run is one complete evolution, written by the Cambrian simulator as a single bundle. The newest is shown on
-        the front page. Badges say how each was produced: simulated or live market, and whether Claude or an offline
-        stand-in did the thinking.
+        Each of these is one complete evolution, recorded from the first founder to the final test. The labels say how it was
+        made: whether the market was simulated or live, and whether Claude or a rule-following stand-in advised the agents.
       </p>
       <ul className="run-list">
         {runs.map((r) => {
