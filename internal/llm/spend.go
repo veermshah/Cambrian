@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // ErrSpendCap is returned by provider clients once the process has spent
@@ -22,6 +23,11 @@ type spendTracker struct {
 	mu    sync.Mutex
 	spent float64
 	cap   float64 // <= 0 means no cap
+
+	// Set by TrackMonthlySpend: spent then means month-to-date.
+	month   string
+	now     func() time.Time
+	persist func(month time.Time, usd float64)
 }
 
 var spendGuard = &spendTracker{cap: capFromEnv()}
@@ -38,6 +44,7 @@ func capFromEnv() float64 {
 func (s *spendTracker) check() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.rollMonthLocked()
 	if s.cap > 0 && s.spent >= s.cap {
 		return fmt.Errorf("%w: spent $%.4f of $%.2f", ErrSpendCap, s.spent, s.cap)
 	}
@@ -46,8 +53,38 @@ func (s *spendTracker) check() error {
 
 func (s *spendTracker) add(usd float64) {
 	s.mu.Lock()
+	s.rollMonthLocked()
 	s.spent += usd
+	persist, now := s.persist, s.now
 	s.mu.Unlock()
+	if persist != nil {
+		persist(now(), usd)
+	}
+}
+
+func (s *spendTracker) rollMonthLocked() {
+	if s.now == nil {
+		return
+	}
+	if m := monthKey(s.now()); m != s.month {
+		s.month, s.spent = m, 0
+	}
+}
+
+func monthKey(t time.Time) string { return t.UTC().Format("2006-01") }
+
+// TrackMonthlySpend makes the cap a monthly one that survives restarts.
+// spent is the month-to-date total from storage, and persist is called
+// with every later charge. Without it the cap covers one process only,
+// and a host that restarts several times a day would never reach it.
+func TrackMonthlySpend(capUSD, spent float64, persist func(at time.Time, usd float64)) {
+	spendGuard.mu.Lock()
+	defer spendGuard.mu.Unlock()
+	spendGuard.cap = capUSD
+	spendGuard.spent = spent
+	spendGuard.now = time.Now
+	spendGuard.month = monthKey(time.Now())
+	spendGuard.persist = persist
 }
 
 // SetSpendCap replaces the hard cap (<= 0 disables it) and resets the

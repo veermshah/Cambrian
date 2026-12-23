@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -214,4 +216,51 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("condition not met within 2s")
+}
+
+// persistentTask is a FakeTask whose positions can be saved.
+type persistentTask struct{ *tasks.FakeTask }
+
+func (persistentTask) SaveState() (json.RawMessage, error) { return json.RawMessage(`{"held":1}`), nil }
+func (persistentTask) RestoreState(json.RawMessage) error  { return nil }
+func (persistentTask) EquityUSD() float64                  { return 1042 }
+
+type stateStore struct {
+	NodeStore
+	mu     sync.Mutex
+	saves  int
+	equity float64
+}
+
+func (s *stateStore) SaveTaskState(_ context.Context, _ string, _ json.RawMessage, equity, _ float64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saves++
+	s.equity = equity
+	return nil
+}
+
+// A restart keeps positions; only a killed agent sells everything.
+func TestNodeRunner_RestartKeepsPositionsKillCloses(t *testing.T) {
+	for _, killed := range []bool{false, true} {
+		nr, _, task, _, _ := newTestRunner(t)
+		st := &stateStore{NodeStore: nr.cfg.Store}
+		nr.cfg.Store, nr.cfg.Task = st, persistentTask{task}
+		if killed {
+			nr.MarkKilled()
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_ = nr.Run(ctx)
+		want := 0
+		if killed {
+			want = 1
+		}
+		if task.CloseAllCallCount != want {
+			t.Errorf("killed=%v: CloseAllPositions called %d times, want %d", killed, task.CloseAllCallCount, want)
+		}
+		if st.saves == 0 || st.equity != 1042 {
+			t.Errorf("killed=%v: state not saved (%d saves, equity %v)", killed, st.saves, st.equity)
+		}
+	}
 }

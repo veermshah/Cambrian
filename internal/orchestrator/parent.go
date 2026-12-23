@@ -36,6 +36,8 @@ type EpochState struct {
 	// (by the lifecycle policy step) whose postmortems still need
 	// running. The orchestrator appends to this as kills happen.
 	DeadAgents []PostmortemInput
+	// Births counts children materialized so far this epoch.
+	Births int
 }
 
 // OffspringProposal is one candidate to consider spawning this epoch.
@@ -77,6 +79,8 @@ type OffspringDecision struct {
 	CostUSD     float64 // sum of quality + adversarial + backtest costs
 	Quality     *QualityResult
 	Adversarial *AdversarialResult
+	// Method is EvolutionMutation or EvolutionCrossover.
+	Method string
 	// ChildID is the materialized agent's UUID; set only when the
 	// proposal was approved and a Materializer was configured.
 	ChildID string
@@ -103,8 +107,10 @@ type EpochResult struct {
 	OffspringDecisions []OffspringDecision
 	// Proposals are the new candidates queued this epoch for evaluation
 	// next epoch (ProposeOffspring output).
-	Proposals      []OffspringProposal
-	Postmortems    []PostmortemResult
+	Proposals   []OffspringProposal
+	Postmortems []PostmortemResult
+	// Promoted lists shadow agents that earned the right to breed.
+	Promoted       []string
 	BreakerTripped bool
 	BreakerReason  string
 	EndedAt        time.Time
@@ -181,10 +187,14 @@ type BacktestRunner interface {
 // RootOrchestratorConfig packages every dependency RunEpoch needs.
 // Built once at process start; immutable afterwards.
 type RootOrchestratorConfig struct {
-	Store              EpochStore
-	Lifecycle          LifecycleExecutor
-	Breaker            BreakerControl
-	Bus                EventBus
+	Store     EpochStore
+	Lifecycle LifecycleExecutor
+	Breaker   BreakerControl
+	Bus       EventBus
+	// LLM powers the quality check, the adversarial review and the written
+	// postmortems. nil runs evolution without them: selection, breeding
+	// and death are arithmetic, the two reviews are skipped, and
+	// postmortems come from RulePostmortem.
 	LLM                llm.LLMClient
 	Backtest           BacktestRunner        // optional
 	Materializer       OffspringMaterializer // optional
@@ -193,6 +203,13 @@ type RootOrchestratorConfig struct {
 	Clock              func() time.Time
 	RNG                func() *rand.Rand
 	MaxLLMTokens       int
+	// MaxPopulation caps the living. At the cap, an approved child takes
+	// the place of the weakest mature agent instead of being turned away,
+	// so evolution keeps moving. Zero means no cap.
+	MaxPopulation int
+	// PromoteAfterEpochs lets a shadow agent breed once it has this many
+	// profitable epochs and is up over its life. Zero disables promotion.
+	PromoteAfterEpochs int
 }
 
 // RootOrchestrator is the per-process singleton that runs one epoch at
@@ -217,9 +234,6 @@ func NewRootOrchestrator(cfg RootOrchestratorConfig) (*RootOrchestrator, error) 
 	if cfg.Bus == nil {
 		return nil, errors.New("root: event bus required")
 	}
-	if cfg.LLM == nil {
-		return nil, errors.New("root: llm client required")
-	}
 	if cfg.Clock == nil {
 		cfg.Clock = time.Now
 	}
@@ -237,6 +251,7 @@ func NewRootOrchestrator(cfg RootOrchestratorConfig) (*RootOrchestrator, error) 
 
 // RunEpoch executes the full per-epoch flow from spec line 487:
 //
+//  0. settle every agent's books (EpochSettler, when the store has it)
 //  1. gather state              (cfg.Store.LoadEpochState)
 //  2. deterministic kill/pause  (DeterministicLifecyclePolicy)
 //  3. execute lifecycle actions (cfg.Lifecycle)
@@ -246,19 +261,25 @@ func NewRootOrchestrator(cfg RootOrchestratorConfig) (*RootOrchestrator, error) 
 //  7. evaluate breaker triggers (cfg.Breaker.EvaluateEpoch)
 //  8. log epoch + emit event    (cfg.Store.LogEpoch + cfg.Bus.Publish)
 //
-// Settlement / sweep / cost attribution are wired by the parent process's
-// main loop before RunEpoch fires — by the time RunEpoch sees the
-// snapshots, each agent's Ledger is final.
+// Settlement comes first, so by the time the policy sees the snapshots
+// each agent's ledger is final.
 //
 // Returns an EpochResult summarizing every action taken. The result is
 // also persisted via LogEpoch before return.
 func (r *RootOrchestrator) RunEpoch(ctx context.Context, epochID string) (EpochResult, error) {
 	startedAt := r.cfg.Clock()
+	result := EpochResult{EpochID: epochID}
+	if settler, ok := r.cfg.Store.(EpochSettler); ok {
+		ledgers, err := settler.SettleEpoch(ctx, epochID, startedAt)
+		if err != nil {
+			return EpochResult{}, fmt.Errorf("run epoch %s: settle: %w", epochID, err)
+		}
+		result.Ledgers = ledgers
+	}
 	state, err := r.cfg.Store.LoadEpochState(ctx, epochID)
 	if err != nil {
 		return EpochResult{}, fmt.Errorf("run epoch %s: load state: %w", epochID, err)
 	}
-	result := EpochResult{EpochID: epochID}
 
 	// Step: deterministic lifecycle policy. Synchronous so postmortems
 	// below see the freshly-killed agents.
@@ -272,20 +293,29 @@ func (r *RootOrchestrator) RunEpoch(ctx context.Context, epochID string) (EpochR
 			continue
 		}
 		if action.Kind == ActionKill {
+			markDead(state.Snapshots, action.AgentID)
 			if pm, ok := r.postmortemInputFor(state, action); ok {
 				state.DeadAgents = append(state.DeadAgents, pm)
 			}
 		}
 	}
 
+	// Step: let shadow agents that have proved themselves breed.
+	result.Promoted = r.promote(ctx, &state)
+
 	// Step: offspring proposals. Each proposal runs through the gates
 	// in order and rejects on the first failure.
 	for _, prop := range state.OffspringProposals {
 		decision := r.processOffspring(ctx, state, prop)
+		if decision.Outcome == OffspringApproved && !r.makeRoom(ctx, &state, &result, prop.ParentID) {
+			decision.Outcome = OffspringRejected
+			decision.RejectTag = "no_room"
+		}
 		if decision.Outcome == OffspringApproved && r.cfg.Materializer != nil {
 			if childID, err := r.cfg.Materializer.Materialize(ctx, prop); err == nil {
 				decision.ChildID = childID
 				decision.Outcome = OffspringMaterialized
+				state.Births++
 			}
 		}
 		result.OffspringDecisions = append(result.OffspringDecisions, decision)
@@ -307,7 +337,8 @@ func (r *RootOrchestrator) RunEpoch(ctx context.Context, epochID string) (EpochR
 	for _, in := range state.DeadAgents {
 		pm, err := GeneratePostmortem(ctx, r.cfg.LLM, in, r.cfg.MaxLLMTokens)
 		if err != nil {
-			continue
+			// No model, or the call failed: a death still gets a record.
+			pm = RulePostmortem(in)
 		}
 		_ = r.cfg.Store.PersistPostmortem(ctx, pm, in.AgentID)
 		result.Postmortems = append(result.Postmortems, pm)
@@ -328,6 +359,75 @@ func (r *RootOrchestrator) RunEpoch(ctx context.Context, epochID string) (EpochR
 	return result, nil
 }
 
+// promoter is the optional executor surface for shadow → funded.
+// runtime.LifecycleManager has it.
+type promoter interface {
+	Promote(ctx context.Context, agentID, reason string) error
+}
+
+func (r *RootOrchestrator) promote(ctx context.Context, state *EpochState) []string {
+	p, ok := r.cfg.Lifecycle.(promoter)
+	if !ok || r.cfg.PromoteAfterEpochs <= 0 {
+		return nil
+	}
+	var out []string
+	for i := range state.Snapshots {
+		s := &state.Snapshots[i]
+		if s.Status != "active" || s.NodeClass != "shadow" ||
+			s.ProfitableEpochs < r.cfg.PromoteAfterEpochs || s.LifetimeNetUSD <= 0 {
+			continue
+		}
+		if err := p.Promote(ctx, s.AgentID, "sustained_profit"); err != nil {
+			continue
+		}
+		s.NodeClass = "funded"
+		out = append(out, s.AgentID)
+	}
+	return out
+}
+
+// matureEpochs is how long an agent is safe from being displaced: long
+// enough to judge it on more than its opening costs.
+const matureEpochs = 5
+
+// makeRoom reports whether one more agent fits. At the cap it kills the
+// mature agent with the lowest lifetime profit, never the child's parent,
+// with reason "outcompeted".
+func (r *RootOrchestrator) makeRoom(ctx context.Context, state *EpochState, result *EpochResult, parentID string) bool {
+	if r.cfg.MaxPopulation <= 0 {
+		return true
+	}
+	living, weakest := state.Births, -1
+	for i, s := range state.Snapshots {
+		if s.Status == "dead" {
+			continue
+		}
+		living++
+		if s.AgentID == parentID || s.EpochsLived < matureEpochs {
+			continue
+		}
+		if weakest < 0 || s.LifetimeNetUSD < state.Snapshots[weakest].LifetimeNetUSD {
+			weakest = i
+		}
+	}
+	if living < r.cfg.MaxPopulation {
+		return true
+	}
+	if weakest < 0 {
+		return false
+	}
+	action := LifecycleAction{AgentID: state.Snapshots[weakest].AgentID, Kind: ActionKill, Reason: "outcompeted"}
+	if err := r.executeAction(ctx, action); err != nil {
+		return false
+	}
+	state.Snapshots[weakest].Status = "dead"
+	result.LifecycleActions = append(result.LifecycleActions, action)
+	if pm, ok := r.postmortemInputFor(*state, action); ok {
+		state.DeadAgents = append(state.DeadAgents, pm)
+	}
+	return true
+}
+
 func (r *RootOrchestrator) executeAction(ctx context.Context, a LifecycleAction) error {
 	switch a.Kind {
 	case ActionKill:
@@ -346,7 +446,7 @@ func (r *RootOrchestrator) executeAction(ctx context.Context, a LifecycleAction)
 // first failure with a structured tag so the dashboard can group
 // rejections by failure mode.
 func (r *RootOrchestrator) processOffspring(ctx context.Context, state EpochState, prop OffspringProposal) OffspringDecision {
-	decision := OffspringDecision{ProposalID: prop.ProposalID, ParentID: prop.ParentID}
+	decision := OffspringDecision{ProposalID: prop.ProposalID, ParentID: prop.ParentID, Method: prop.EvolutionMethod}
 
 	// Gate 1: solvency. Parent must have positive net profit, no
 	// outstanding debt, and enough reproduction reserve.
@@ -405,6 +505,16 @@ func (r *RootOrchestrator) processOffspring(ctx context.Context, state EpochStat
 	return decision
 }
 
+// markDead keeps this epoch's kills out of parent selection.
+func markDead(snaps []AgentSnapshot, id string) {
+	for i := range snaps {
+		if snaps[i].AgentID == id {
+			snaps[i].Status = "dead"
+			return
+		}
+	}
+}
+
 func (r *RootOrchestrator) postmortemInputFor(state EpochState, action LifecycleAction) (PostmortemInput, bool) {
 	g, ok := state.Genomes[action.AgentID]
 	if !ok {
@@ -427,9 +537,20 @@ func (r *RootOrchestrator) postmortemInputFor(state EpochState, action Lifecycle
 		KillReason:           action.Reason,
 		FinalBalanceUSD:      snap.BalanceUSD,
 		FinalDrawdown:        snap.Drawdown,
-		LifetimeNetProfitUSD: snap.NetProfitWindowUSD,
+		LifetimeNetProfitUSD: lifetimeNet(snap),
+		LifetimeLLMCostUSD:   snap.LLMCostLifetimeUSD,
+		EpochsLived:          snap.EpochsLived,
 		LastStrategistNote:   snap.LastStrategistVerdict,
 	}, true
+}
+
+// lifetimeNet falls back to the window for stores that do not track
+// lifetime profit.
+func lifetimeNet(s AgentSnapshot) float64 {
+	if s.LifetimeNetUSD != 0 {
+		return s.LifetimeNetUSD
+	}
+	return s.NetProfitWindowUSD
 }
 
 func (r *RootOrchestrator) breakerOutcome(state EpochState, actions []LifecycleAction) EpochBreakerOutcome {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"regexp"
 	"sort"
 
 	"github.com/veermshah/cambrian/internal/agent"
@@ -327,11 +328,17 @@ func proposeFrom(rng *rand.Rand, cfg ReproductionConfig, snap AgentSnapshot, par
 	}
 
 	child.LearnedRules = agent.Inherit(child.LearnedRules)
-	child.Name = fmt.Sprintf("%s-g%d-%04x", parent.Name, child.Generation, rng.Uint32()&0xffff)
+	child.Name = fmt.Sprintf("%s-g%d-%04x", lineageName(parent.Name), child.Generation, rng.Uint32()&0xffff)
 	prop.Candidate = child
 	prop.Rationale = rationaleFor(prop, snap, parentNiche, weight, partner)
 	return prop
 }
+
+// lineageName drops the "-g3-1a2b" a parent got at its own birth, so
+// names keep the founder's and do not grow every generation.
+func lineageName(name string) string { return bornSuffix.ReplaceAllString(name, "") }
+
+var bornSuffix = regexp.MustCompile(`(-g\d+-[0-9a-f]{4})+$`)
 
 func rationaleFor(prop OffspringProposal, snap AgentSnapshot, niche string, weight float64, partner *Elite) string {
 	base := fmt.Sprintf(

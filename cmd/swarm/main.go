@@ -19,10 +19,10 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"golang.org/x/sync/errgroup"
@@ -119,6 +119,29 @@ func run() error {
 		zap.Bool("openai", cfg.OpenAIAPIKey != ""),
 	)
 
+	// The spend cap is per month and lives in Postgres: this process may
+	// restart many times a day, and a cap that forgot would not be one.
+	spendCap := envFloat("LLM_SPEND_CAP_USD", defaultLiveSpendCapUSD)
+	spent, err := queries.MonthlyLLMSpend(bootCtx, time.Now())
+	if err != nil {
+		return fmt.Errorf("llm spend: %w", err)
+	}
+	llm.TrackMonthlySpend(spendCap, spent, func(at time.Time, usd float64) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := queries.AddLLMSpend(ctx, at, usd); err != nil {
+			log.Warn("swarm.llm_spend.persist_failed", zap.Error(err))
+		}
+	})
+	log.Info("swarm.boot.llm_spend_ok", zap.Float64("month_to_date_usd", spent), zap.Float64("cap_usd", spendCap))
+
+	orchestratorLLM, llmErr := llm.Get(cfg.OrchestratorModel)
+	if llmErr != nil {
+		orchestratorLLM = nil
+		log.Info("swarm.boot.llm_reviews_off",
+			zap.String("model", cfg.OrchestratorModel), zap.String("reason", llmErr.Error()))
+	}
+
 	// 5) Chain clients — build per-chain ChainClient via the factory
 	// registry that's wired in init() of internal/chain/solana.go and
 	// base.go. Mainnet is still gated; spec line 1555.
@@ -130,10 +153,11 @@ func run() error {
 	// factory failed with "Set...Deps not called" and no agent booted.
 	// Wallets are per agent: the runtime passes each agent's own wallet
 	// through tasks.WithWallets when it builds the task.
-	tasks.SetMomentumDeps(tasks.MomentumDeps{Clients: chainClients, Now: time.Now})
-	tasks.SetLiquidityProvisionDeps(tasks.LiquidityProvisionDeps{Clients: chainClients, Now: time.Now})
-	tasks.SetLiquidationHuntingDeps(tasks.LiquidationHuntingDeps{Clients: chainClients, Now: time.Now})
-	tasks.SetCrossChainYieldDeps(tasks.CrossChainYieldDeps{Clients: chainClients, Now: time.Now})
+	taskClients := tasks.LiveClients(chainClients)
+	tasks.SetMomentumDeps(tasks.MomentumDeps{Clients: taskClients, Now: time.Now})
+	tasks.SetLiquidityProvisionDeps(tasks.LiquidityProvisionDeps{Clients: taskClients, Now: time.Now})
+	tasks.SetLiquidationHuntingDeps(tasks.LiquidationHuntingDeps{Clients: taskClients, Now: time.Now})
+	tasks.SetCrossChainYieldDeps(tasks.CrossChainYieldDeps{Clients: taskClients, Now: time.Now})
 	priceCache := chain.NewPriceCache(chainClients)
 	log.Info("swarm.boot.chains_ok", zap.Int("count", len(chainClients)))
 
@@ -190,6 +214,9 @@ func run() error {
 		// MONITOR_INTERVAL slows the fast loop on hosts that limit
 		// outbound traffic (default 30s per agent).
 		MonitorInterval: envDuration("MONITOR_INTERVAL", 0),
+		// Every network this binary supports is paper or devnet, so agents
+		// compete on equal notional money.
+		PaperNotionalUSD: envFloat("PAPER_NOTIONAL_USD", defaultPaperNotionalUSD),
 	})
 	if err != nil {
 		return fmt.Errorf("swarm runtime: %w", err)
@@ -253,6 +280,10 @@ func run() error {
 		WebSocketEnabled: true,
 		PublicFeed:       cfg.PublicFeed,
 		Network:          cfg.Network,
+		EpochCadence:     epochCadence(),
+		LLMReviews:       orchestratorLLM != nil,
+		LLMStrategists:   cfg.AnthropicAPIKey != "",
+		PaperNotionalUSD: envFloat("PAPER_NOTIONAL_USD", defaultPaperNotionalUSD),
 		CORSOrigins:      cfg.CORSOrigins,
 		Logger:           log,
 	})
@@ -268,43 +299,74 @@ func run() error {
 	})
 	log.Info("swarm.boot.api_ok", zap.String("addr", addr))
 
-	// 6e) RootOrchestrator + epoch cron. PostgresEpochStore wires the
-	// orchestrator against the live pool; the cron loop seeds an epoch
-	// row, runs RunEpoch, and sleeps until the next cadence. Anthropic
-	// is required because quality-check + adversarial-review +
-	// postmortem all go through LLM.Get.
-	strategistLLM, llmErr := llm.Get(cfg.OrchestratorModel)
-	if llmErr != nil {
-		log.Warn("swarm.boot.orchestrator_skipped",
-			zap.String("reason", "orchestrator model unavailable; set ANTHROPIC_API_KEY"),
-			zap.String("model", cfg.OrchestratorModel),
-			zap.Error(llmErr),
-		)
-	} else {
-		epochStore := orchestrator.NewPostgresEpochStore(pool)
-		lifecycle := runtime.NewLifecycleManager(queries, rdb, loggerAdapter{log: log})
-		breaker := breakerAdapter{} // simple ≥50%-stop-out gate; see comment
-		masterKey, err := hex.DecodeString(cfg.MasterEncryptionKey)
-		if err != nil {
-			return fmt.Errorf("master encryption key: %w", err)
-		}
-		spawner := runtime.NewOffspringSpawner(lifecycle, queries, runtime.NewChainWallet(masterKey), loggerAdapter{log: log})
-		orch, err := orchestrator.NewRootOrchestrator(orchestrator.RootOrchestratorConfig{
-			Store:              epochStore,
-			Lifecycle:          lifecycle,
-			Materializer:       spawner,
-			Breaker:            breaker,
-			Bus:                eventBusAdapter{rdb: rdb},
-			LLM:                strategistLLM,
-			LifecyclePolicyCfg: orchestrator.DefaultLifecyclePolicyConfig(),
-			Reproduction:       orchestrator.DefaultReproductionConfig(),
-		})
-		if err != nil {
-			return fmt.Errorf("orchestrator: %w", err)
-		}
-		group.Go(func() error { return runEpochCron(gctx, log, pool, orch, epochCadence()) })
-		log.Info("swarm.boot.orchestrator_ok", zap.Duration("cadence", epochCadence()))
+	// 6e) RootOrchestrator + epoch scheduler. With no Anthropic key it runs
+	// without the LLM reviews: settling, killing and breeding are arithmetic.
+	epochStore := orchestrator.NewPostgresEpochStore(pool)
+	lifecycle := runtime.NewLifecycleManager(queries, rdb, loggerAdapter{log: log})
+	masterKey, err := hex.DecodeString(cfg.MasterEncryptionKey)
+	if err != nil {
+		return fmt.Errorf("master encryption key: %w", err)
 	}
+	wallets := runtime.NewChainWallet(masterKey)
+	orch, err := orchestrator.NewRootOrchestrator(orchestrator.RootOrchestratorConfig{
+		Store:              epochStore,
+		Lifecycle:          lifecycle,
+		Materializer:       runtime.NewOffspringSpawner(lifecycle, queries, wallets, loggerAdapter{log: log}),
+		Breaker:            breakerAdapter{}, // simple ≥50%-stop-out gate; see comment
+		Bus:                eventBusAdapter{rdb: rdb},
+		LLM:                orchestratorLLM,
+		LifecyclePolicyCfg: liveLifecyclePolicy(),
+		Reproduction:       liveReproduction(),
+		MaxPopulation:      envInt("MAX_POPULATION", defaultMaxPopulation),
+		PromoteAfterEpochs: promoteAfterEpochs,
+	})
+	if err != nil {
+		return fmt.Errorf("orchestrator: %w", err)
+	}
+	founder := founders{
+		living: func(ctx context.Context) ([]founderNiche, error) {
+			rows, err := queries.ListActiveAgents(ctx)
+			if err != nil {
+				return nil, err
+			}
+			var out []founderNiche
+			for _, r := range rows {
+				if !strings.HasPrefix(r.Name, "root_treasury_") {
+					out = append(out, founderNiche{r.TaskType, r.Chain})
+				}
+			}
+			return out, nil
+		},
+		spawner: lifecycle, wallets: wallets, min: envInt("MIN_POPULATION", defaultMinPopulation),
+	}
+	sched := &epochScheduler{
+		pool: pool, log: log, cadence: epochCadence(), warmup: epochWarmup, poll: epochPoll,
+		run: func(ctx context.Context, epochID string) error {
+			swarmRT.SaveAll(ctx)
+			result, err := orch.RunEpoch(ctx, epochID)
+			if err != nil {
+				return err
+			}
+			added, err := founder.topUp(ctx, epochID)
+			if err != nil {
+				log.Warn("swarm.epoch.founders_failed", zap.Error(err))
+			}
+			log.Info("swarm.epoch.completed",
+				zap.String("epoch_id", epochID),
+				zap.Int("settled", len(result.Ledgers)),
+				zap.Int("lifecycle_actions", len(result.LifecycleActions)),
+				zap.Int("offspring_decisions", len(result.OffspringDecisions)),
+				zap.Int("proposals", len(result.Proposals)),
+				zap.Int("postmortems", len(result.Postmortems)),
+				zap.Int("founders", added),
+				zap.Bool("breaker_tripped", result.BreakerTripped),
+			)
+			return nil
+		},
+	}
+	group.Go(func() error { return sched.loop(gctx) })
+	log.Info("swarm.boot.orchestrator_ok",
+		zap.Duration("cadence", sched.cadence), zap.Bool("llm_reviews", orchestratorLLM != nil))
 
 	log.Info("swarm.boot.ready")
 
@@ -486,90 +548,6 @@ func (breakerAdapter) EvaluateEpoch(o orchestrator.EpochBreakerOutcome) string {
 		return "mass_stop_out"
 	}
 	return ""
-}
-
-// epochCadence returns the cron interval for RunEpoch. Spec default is
-// hourly; tests and local runs can override with EPOCH_INTERVAL.
-func epochCadence() time.Duration {
-	if v := os.Getenv("EPOCH_INTERVAL"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			return d
-		}
-	}
-	return time.Hour
-}
-
-// runEpochCron fires one epoch on boot (so an operator sees activity
-// within seconds rather than waiting an hour) then ticks at cadence
-// until ctx is cancelled. Each epoch is wrapped in a per-epoch context
-// with a generous timeout so a hung LLM call doesn't poison the cron.
-func runEpochCron(ctx context.Context, log *zap.Logger, pool epochPool, orch *orchestrator.RootOrchestrator, cadence time.Duration) error {
-	runOne := func() {
-		epochCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
-		defer cancel()
-		epochID, err := seedEpochRow(epochCtx, pool)
-		if err != nil {
-			log.Warn("swarm.epoch.seed_failed", zap.Error(err))
-			return
-		}
-		started := time.Now()
-		result, err := orch.RunEpoch(epochCtx, epochID)
-		dur := time.Since(started)
-		if err != nil {
-			log.Error("swarm.epoch.failed", zap.String("epoch_id", epochID), zap.Duration("dur", dur), zap.Error(err))
-			return
-		}
-		log.Info("swarm.epoch.completed",
-			zap.String("epoch_id", epochID),
-			zap.Int("lifecycle_actions", len(result.LifecycleActions)),
-			zap.Int("offspring_decisions", len(result.OffspringDecisions)),
-			zap.Int("postmortems", len(result.Postmortems)),
-			zap.Bool("breaker_tripped", result.BreakerTripped),
-			zap.Duration("dur", dur),
-		)
-	}
-	runOne()
-	t := time.NewTicker(cadence)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-			runOne()
-		}
-	}
-}
-
-// epochPool is the tiny pgx surface seedEpochRow uses. Decoupled so
-// tests can drive the cron with a fake.
-type epochPool interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
-// seedEpochRow inserts a fresh epoch row and returns its generated UUID.
-// epoch_number is auto-incremented from MAX + 1; total_agents is
-// populated from the current swarm size so the orchestrator's
-// LoadEpochState has a real number to anchor.
-func seedEpochRow(ctx context.Context, pool epochPool) (string, error) {
-	const q = `
-        INSERT INTO epochs (
-            epoch_number, started_at, ended_at,
-            total_agents, treasury_balance, total_pnl
-        ) VALUES (
-            (SELECT COALESCE(MAX(epoch_number), 0) + 1 FROM epochs),
-            now(), now(),
-            (SELECT COUNT(*) FROM agents WHERE status = 'active'),
-            (SELECT COALESCE(SUM(current_balance), 0) FROM agents WHERE name IN ('root_treasury_solana','root_treasury_base')),
-            0
-        )
-        RETURNING id
-    `
-	var id string
-	if err := pool.QueryRow(ctx, q).Scan(&id); err != nil {
-		return "", err
-	}
-	return id, nil
 }
 
 // priceStoreAdapter bridges *db.Queries to backtesting.PriceStore — the

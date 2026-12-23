@@ -43,3 +43,22 @@ func (a *auditStore) LogTrade(ctx context.Context, t db.Trade) error {
 }
 
 func (a *auditStore) Close() error { return a.f.Close() }
+
+// SaveTaskState and LastStrategistAt pass through to the wrapped store:
+// embedding the SwarmStore interface alone would hide them, and agents
+// would silently lose their positions at every restart.
+func (a *auditStore) SaveTaskState(ctx context.Context, agentID string, state json.RawMessage, equityUSD, capitalUSD float64) error {
+	if s, ok := a.SwarmStore.(runtime.StateStore); ok {
+		return s.SaveTaskState(ctx, agentID, state, equityUSD, capitalUSD)
+	}
+	return nil
+}
+
+func (a *auditStore) LastStrategistAt(ctx context.Context, agentID string) (time.Time, error) {
+	if s, ok := a.SwarmStore.(interface {
+		LastStrategistAt(context.Context, string) (time.Time, error)
+	}); ok {
+		return s.LastStrategistAt(ctx, agentID)
+	}
+	return time.Time{}, nil
+}

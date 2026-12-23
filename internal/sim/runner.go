@@ -63,6 +63,7 @@ type Config struct {
 	Seeds              []Seed
 	Title              string
 	Logf               func(format string, args ...any)
+	OnEpoch            func(done int) // called after each epoch, for progress
 }
 
 func (c *Config) defaults() {
@@ -302,6 +303,9 @@ func (r *Runner) Run(ctx context.Context) (*Bundle, error) {
 		}
 		r.closeEpoch(ctx, e, startTick, endTick-1)
 		r.cfg.Logf("epoch %2d  alive %2d  spend $%.3f", e, len(r.living()), r.llmSpend)
+		if r.cfg.OnEpoch != nil {
+			r.cfg.OnEpoch(e)
+		}
 	}
 	r.finishAgents()
 	if err := r.holdout(ctx); err != nil {

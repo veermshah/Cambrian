@@ -142,6 +142,53 @@ func GeneratePostmortem(ctx context.Context, client llm.LLMClient, in Postmortem
 	return result, nil
 }
 
+// ruleModel marks a postmortem written by RulePostmortem, not a model.
+const ruleModel = "rule"
+
+// RulePostmortem writes a plain record of a death from its numbers. It is
+// what the swarm uses with no model configured, and says only what the
+// ledger shows.
+func RulePostmortem(in PostmortemInput) PostmortemResult {
+	res := PostmortemResult{Category: LessonUnrecoverableLoss, ModelUsed: ruleModel}
+	var why, lesson string
+	switch in.KillReason {
+	case "consecutive_losing_epochs":
+		res.Category = LessonRegimeMismatch
+		why = "it lost money too many epochs in a row"
+		lesson = "Cut size early when a market stops paying."
+	case "outcompeted":
+		res.Category = LessonStrategyDrift
+		why = "the swarm was full and it had earned the least"
+		lesson = "Surviving is not enough when others earn more."
+	case "operating_debt_exceeded":
+		res.Category = LessonCostBreach
+		why = "it could not pay its own costs"
+		lesson = "Earn more than you cost to run."
+	case "max_drawdown_exceeded":
+		why = "it fell too far from its peak"
+		lesson = "Stop out before a loss becomes a drawdown."
+	case "balance_below_minimum":
+		why = "it ran out of money"
+		lesson = "Stop out before a loss becomes a drawdown."
+	default:
+		res.Category = LessonUnknown
+		why = strings.ReplaceAll(in.KillReason, "_", " ")
+		lesson = "No clear lesson."
+	}
+	task := strings.ReplaceAll(in.TaskType, "_", " ")
+	res.Summary = fmt.Sprintf("Killed because %s. %s", why, lesson)
+	res.Diagnosis = fmt.Sprintf("%s, a generation %d %s agent on %s, was killed because %s. It lived %d epochs and finished %s net.",
+		in.Name, in.Generation, task, in.Chain, why, in.EpochsLived, signedUSD(in.LifetimeNetProfitUSD))
+	return res
+}
+
+func signedUSD(v float64) string {
+	if v < 0 {
+		return fmt.Sprintf("-$%.2f", -v)
+	}
+	return fmt.Sprintf("+$%.2f", v)
+}
+
 func normalizeLessonCategory(s string) LessonCategory {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "strategy_drift":

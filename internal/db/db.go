@@ -1,3 +1,5 @@
+//go:build !js
+
 // Package db owns the Postgres connection pool, the migration runner, and
 // query method signatures used by the rest of the swarm.
 //

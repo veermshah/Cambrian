@@ -80,7 +80,7 @@ through the official Go SDK. Set one key and every agent uses it:
 ```sh
 ANTHROPIC_API_KEY=sk-ant-...      # never commit this
 ORCHESTRATOR_MODEL=claude-opus-5-5
-LLM_SPEND_CAP_USD=90              # hard stop for the whole process
+LLM_SPEND_CAP_USD=20              # hard stop for each calendar month
 LLM_EFFORT=low
 ```
 
@@ -261,14 +261,16 @@ set -a; source .env; set +a
 | `ANTHROPIC_API_KEY` | no | Claude, the main brain for strategists, reviews and the orchestrator |
 | `OPENAI_API_KEY` | no | Optional fallback models; offered to evolution only when set |
 | `ORCHESTRATOR_MODEL` | no | Model for epoch-level decisions (default `claude-opus-5-5`) |
-| `LLM_SPEND_CAP_USD` | no | Hard cap on LLM spend per process (default 90) |
+| `LLM_SPEND_CAP_USD` | no | Hard cap on LLM spend per calendar month, kept in Postgres (default 20) |
 | `LLM_EFFORT` | no | Thinking effort for Claude 5.5 models (default `low`) |
 | `HELIUS_DEVNET_URL`, `ALCHEMY_BASE_SEPOLIA_URL` | no | Chain RPCs; defaults to public devnet endpoints |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Alerts and daily digest |
 | `MONTHLY_BUDGET_USD` | no | Spend cap for LLM + infra + RPC (default 100) |
 | `LOG_LEVEL` | no | `debug`, `info` (default), `warn`, `error` |
 | `API_ADDR` | no | API bind address (default `:8080`) |
-| `EPOCH_INTERVAL` | no | Epoch cadence as a Go duration (default `1h`) |
+| `EPOCH_INTERVAL` | no | Epoch cadence as a Go duration (default `24h`) |
+| `PAPER_NOTIONAL_USD` | no | Paper money each agent trades with (default 1000) |
+| `MIN_POPULATION`, `MAX_POPULATION` | no | Founders arrive below the first, newcomers displace the weakest at the second (default 6 and 16) |
 | `BASE_SEPOLIA_FAUCET_KEY` | no | Used only by `cmd/devnet-fund` |
 
 ### Boot the swarm

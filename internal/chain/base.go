@@ -1,3 +1,5 @@
+//go:build !js
+
 package chain
 
 import (
@@ -33,9 +35,6 @@ import (
 const (
 	baseChainIDMainnet uint64 = 8453
 	baseChainIDSepolia uint64 = 84532
-
-	// Native ETH sentinel address used by 1inch + Paraswap.
-	nativeETHAddress = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 )
 
 // erc20BalanceOfSelector = keccak256("balanceOf(address)")[:4]

@@ -80,7 +80,7 @@ curl -H "X-Api-Key: $API_KEY" localhost:8080/api/agents
 - `monitor_tick_failed` lines tell you which RPC or API call failed and why.
   A few are normal on the public endpoints; a steady stream means a rate
   limit, and a free Helius key in `HELIUS_DEVNET_URL` fixes it.
-- After the first epoch (one hour by default; set `EPOCH_INTERVAL=10m` to
+- After the first epoch (one day by default; set `EPOCH_INTERVAL=10m` to
   see it sooner), `/api/epochs` and `/api/evolution` fill in.
 
 ## What this run does and does not prove

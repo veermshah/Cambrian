@@ -1,3 +1,5 @@
+//go:build !js
+
 package chain
 
 import (
@@ -80,8 +82,6 @@ func solanaFactory(cfg Config) (ChainClient, error) {
 	}
 	return c, nil
 }
-
-const wrappedSOLMint = "So11111111111111111111111111111111111111112"
 
 func (s *SolanaClient) ChainName() string   { return "solana" }
 func (s *SolanaClient) NativeToken() string { return "SOL" }

@@ -76,6 +76,11 @@ type AgentSnapshot struct {
 	CladeProfitableEpochs int
 	CladeLosingEpochs     int
 
+	// EpochsLived counts settled epochs; LLMCostLifetimeUSD is everything
+	// the agent's strategist has cost.
+	EpochsLived        int
+	LLMCostLifetimeUSD float64
+
 	// LifetimeNetUSD is net profit since birth. A losing streak only
 	// kills an agent that is also down over its life: a liquidation
 	// hunter that bleeds rent through calm weeks and earns in crashes is

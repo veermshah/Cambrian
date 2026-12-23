@@ -49,6 +49,12 @@ type ServerConfig struct {
 	// Network is reported in the public feed ("devnet",
 	// "mainnet-readonly", ...).
 	Network string
+	// EpochCadence, LLMReviews, LLMStrategists and PaperNotionalUSD
+	// describe how the swarm is running, for the public feed.
+	EpochCadence     time.Duration
+	LLMReviews       bool
+	LLMStrategists   bool
+	PaperNotionalUSD float64
 }
 
 // Server holds the gin engine and the resources every handler shares.

@@ -1,3 +1,5 @@
+//go:build !js
+
 package db
 
 import (
@@ -5,11 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/veermshah/cambrian/internal/llm"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/veermshah/cambrian/internal/llm"
 )
 
 // Queries is the read/write surface the rest of the swarm uses for Postgres.
@@ -31,98 +34,6 @@ var errNotImplemented = errors.New("db: not implemented")
 
 // ErrAgentNotFound is returned by GetAgentByName when no row matches.
 var ErrAgentNotFound = errors.New("db: agent not found")
-
-// Agent mirrors the agents table closely enough for inserts. JSON columns
-// are passed as raw json.RawMessage so the caller (e.g. cmd/init-treasury)
-// owns serialization — keeps internal/db from importing the genome package.
-type Agent struct {
-	ID                        string
-	ParentID                  string // empty ⇒ NULL (seed / treasury nodes)
-	Name                      string
-	Chain                     string
-	WalletAddress             string
-	WalletKeyEncrypted        []byte
-	TaskType                  string
-	StrategyConfig            json.RawMessage
-	StrategistPrompt          string
-	StrategistModel           string
-	StrategistIntervalSeconds int
-	BanditPolicies            json.RawMessage
-	LearnedRules              json.RawMessage
-	SleepSchedule             json.RawMessage
-	ReproductionPolicy        json.RawMessage
-	CostPolicy                json.RawMessage
-	CommunicationPolicy       json.RawMessage
-	NodeClass                 string
-	Generation                int
-	LineageDepth              int
-	CapitalAllocated          float64
-}
-
-// Trade represents a row in the trades table. Mirrors the schema in
-// migrations/0001_init.up.sql; chunk 14's NodeRunner produces these
-// from the Task layer's chain-agnostic trades and hands them straight
-// to LogTrade.
-type Trade struct {
-	AgentID          string
-	EpochID          string // empty string ⇒ NULL
-	Chain            string
-	TradeType        string
-	TokenPair        string
-	DEX              string
-	AmountIn         float64
-	AmountOut        float64
-	FeePaid          float64
-	PnL              float64 // 0 ⇒ NULL (we never insert literal 0 PnL because the schema allows NULL)
-	TxSignature      string  // empty ⇒ NULL
-	IsPaperTrade     bool
-	BanditPolicyUsed string
-	Metadata         json.RawMessage
-}
-
-// StrategistDecision represents a row in strategist_decisions. Inserted
-// by the strategist after every LLM call — including malformed
-// responses, where output_raw still carries the raw model text so the
-// operator can diagnose drift offline.
-type StrategistDecision struct {
-	AgentID                    string
-	InputSummary               json.RawMessage
-	OutputRaw                  string
-	ConfigChanges              json.RawMessage // optional
-	Reasoning                  string
-	IntelBroadcasts            json.RawMessage // optional
-	OffspringProposalSubmitted bool
-	NewLearnedRule             json.RawMessage // optional
-	ModelUsed                  string
-	InputTokens                int
-	OutputTokens               int
-	CostUSD                    float64
-}
-
-// Lineage represents a row in lineage: how a child agent was derived.
-// EvolutionMethod is "mutation" or "crossover"; SecondParentID is set
-// only for crossover. MutationsApplied is free-form JSON provenance
-// (module inheritance, mutation markers).
-type Lineage struct {
-	ChildID          string
-	ParentID         string
-	SecondParentID   string // empty ⇒ NULL
-	EvolutionMethod  string
-	MutationsApplied json.RawMessage
-	SpawnReasoning   string
-}
-
-// Epoch represents a row in epochs.
-type Epoch struct{}
-
-// OffspringProposal represents a row in offspring_proposals.
-type OffspringProposal struct{}
-
-// Postmortem represents a row in postmortems.
-type Postmortem struct{}
-
-// LedgerRow represents a row in agent_ledgers.
-type LedgerRow struct{}
 
 // InsertAgent inserts a row into the agents table and returns the
 // generated UUID. JSON columns default to "{}" / "[]" when the caller
@@ -316,7 +227,7 @@ func (q *Queries) ListActiveAgents(ctx context.Context) ([]Agent, error) {
                strategist_model, strategist_interval_seconds,
                bandit_policies, learned_rules,
                sleep_schedule, reproduction_policy, cost_policy, communication_policy,
-               node_class, generation, lineage_depth, capital_allocated
+               node_class, generation, lineage_depth, capital_allocated, task_state
         FROM agents
         WHERE status = 'active'
         ORDER BY created_at ASC
@@ -335,7 +246,7 @@ func (q *Queries) ListActiveAgents(ctx context.Context) ([]Agent, error) {
 			&a.StrategistModel, &a.StrategistIntervalSeconds,
 			&a.BanditPolicies, &a.LearnedRules,
 			&a.SleepSchedule, &a.ReproductionPolicy, &a.CostPolicy, &a.CommunicationPolicy,
-			&a.NodeClass, &a.Generation, &a.LineageDepth, &a.CapitalAllocated,
+			&a.NodeClass, &a.Generation, &a.LineageDepth, &a.CapitalAllocated, &a.TaskState,
 		); err != nil {
 			return nil, fmt.Errorf("db: scan active agent: %w", err)
 		}
@@ -415,6 +326,68 @@ func (q *Queries) UpdateHeartbeat(ctx context.Context, agentID string) error {
 	_, err := q.pool.Exec(ctx, stmt, agentID)
 	if err != nil {
 		return fmt.Errorf("db: update heartbeat: %w", err)
+	}
+	return nil
+}
+
+// SaveTaskState stores an agent's positions and its own mark of its
+// equity. The first save opens the agent's ledger at capitalUSD, the
+// money it started with; later saves leave the ledger to settlement.
+func (q *Queries) SaveTaskState(ctx context.Context, agentID string, state json.RawMessage, equityUSD, capitalUSD float64) error {
+	if agentID == "" {
+		return errors.New("db: SaveTaskState requires agent_id")
+	}
+	const stmt = `
+        UPDATE agents SET
+            task_state = $2,
+            equity_usd = $3,
+            current_balance = CASE WHEN settled_at IS NULL THEN $4 ELSE current_balance END,
+            peak_balance = CASE WHEN settled_at IS NULL THEN $4 ELSE peak_balance END,
+            settled_equity_usd = COALESCE(settled_equity_usd, $4),
+            settled_at = COALESCE(settled_at, now())
+        WHERE id = $1
+    `
+	if _, err := q.pool.Exec(ctx, stmt, agentID, string(state), equityUSD, capitalUSD); err != nil {
+		return fmt.Errorf("db: save task state: %w", err)
+	}
+	return nil
+}
+
+// LastStrategistAt returns when the agent's strategist last decided, or
+// the zero time if it never has.
+func (q *Queries) LastStrategistAt(ctx context.Context, agentID string) (time.Time, error) {
+	var at *time.Time
+	err := q.pool.QueryRow(ctx, `SELECT MAX(decided_at) FROM strategist_decisions WHERE agent_id = $1`, agentID).Scan(&at)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("db: last strategist: %w", err)
+	}
+	if at == nil {
+		return time.Time{}, nil
+	}
+	return *at, nil
+}
+
+// MonthlyLLMSpend returns the USD charged to LLM providers this month.
+func (q *Queries) MonthlyLLMSpend(ctx context.Context, at time.Time) (float64, error) {
+	var usd float64
+	err := q.pool.QueryRow(ctx,
+		`SELECT COALESCE(SUM(usd), 0) FROM llm_spend WHERE month = date_trunc('month', $1::timestamptz AT TIME ZONE 'UTC')::date`,
+		at.UTC()).Scan(&usd)
+	if err != nil {
+		return 0, fmt.Errorf("db: monthly llm spend: %w", err)
+	}
+	return usd, nil
+}
+
+// AddLLMSpend adds one call's cost to its month.
+func (q *Queries) AddLLMSpend(ctx context.Context, at time.Time, usd float64) error {
+	const stmt = `
+        INSERT INTO llm_spend (month, usd)
+        VALUES (date_trunc('month', $1::timestamptz AT TIME ZONE 'UTC')::date, $2)
+        ON CONFLICT (month) DO UPDATE SET usd = llm_spend.usd + EXCLUDED.usd, updated_at = now()
+    `
+	if _, err := q.pool.Exec(ctx, stmt, at.UTC(), usd); err != nil {
+		return fmt.Errorf("db: add llm spend: %w", err)
 	}
 	return nil
 }

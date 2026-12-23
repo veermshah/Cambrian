@@ -2,6 +2,13 @@ package chain
 
 import "strings"
 
+const (
+	wrappedSOLMint = "So11111111111111111111111111111111111111112"
+
+	// Native ETH sentinel address used by 1inch + Paraswap.
+	nativeETHAddress = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+)
+
 // Tasks speak in symbols ("USDC", "SOL"); chain clients need mints and
 // contract addresses. These tables resolve the symbols the tasks use.
 //
@@ -46,4 +53,23 @@ func resolveBaseToken(token string) (addr string, decimals uint8, ok bool) {
 		return token, 0, false
 	}
 	return a, baseDecimals[sym], true
+}
+
+// SymbolFor maps a mint or contract address in the tables above back to
+// its symbol, and returns anything else unchanged.
+func SymbolFor(token string) string {
+	for sym, addr := range baseMainnetTokens {
+		if strings.EqualFold(addr, token) {
+			return sym
+		}
+	}
+	for sym, mint := range solanaMints {
+		if mint == token {
+			if sym == "WSOL" {
+				return "SOL"
+			}
+			return sym
+		}
+	}
+	return token
 }
