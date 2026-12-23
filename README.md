@@ -2,6 +2,10 @@
 
 A self-evolving swarm of DeFi trading agents on Solana and Base, written in Go.
 
+[![Hand-tinted engravings of Cambrian animals, one for each trading agent, swim, divide and die out](docs/film-preview.webp)](https://www.veermshah.com/projects/cambrian/#film)
+
+[Watch the film with sound](https://www.veermshah.com/projects/cambrian/#film) (0:45).
+
 Each agent is a **genome**: a task (yield rotation, liquidity provision,
 liquidation hunting, momentum), a chain, an LLM strategist with its own prompt
 and model, economic parameters, and learned rules. Agents trade on a fast
