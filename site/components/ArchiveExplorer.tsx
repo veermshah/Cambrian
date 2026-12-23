@@ -69,7 +69,7 @@ export default function ArchiveExplorer({ snapshots, names, models, tasks, chain
                       const dead = e && e.dead_by !== null && e.dead_by <= snap.epoch;
                       return (
                         <td key={ch} className={`cell${c?.elite_id ? "" : " cell-empty"}${changed(m, t, ch) ? " cell-new" : ""}`}
-                          style={c?.fitness_usd != null ? { background: pnlColor(c.fitness_usd, scale) } : undefined}>
+                          style={c?.fitness_usd != null ? { color: pnlColor(c.fitness_usd, scale) } : undefined}>
                           {c?.elite_id ? (
                             <a href={`${base}/agents/${c.elite_id}/`}>
                               <span className="cell-name">{dead ? "† " : ""}{e?.name ?? c.elite_id}</span>

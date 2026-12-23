@@ -161,10 +161,10 @@ export function EpochMinis({ bundle }: { bundle: RunBundle }) {
   const ep = bundle.epochs;
   return (
     <div className="minis">
-      <EpochMini epochs={ep} title="Living agents" values={ep.map((e) => e.alive)} kind="line" format={(v) => String(Math.round(v))} color="var(--bone)" />
-      <EpochMini epochs={ep} title="Diversity" note="Gini-Simpson over niches" values={ep.map((e) => e.diversity)} kind="line" format={(v) => v.toFixed(2)} color="var(--violet)" />
-      <EpochMini epochs={ep} title="LLM spend" note="per epoch" values={ep.map((e) => e.llm_cost_usd)} kind="bars" format={(v) => (v === 0 ? "$0" : v < 1 ? `$${v.toFixed(2)}` : v < 10 ? `$${v.toFixed(1)}` : `$${Math.round(v)}`)} color="var(--amber)" />
-      <EpochMini epochs={ep} title="Population net P&L" note="cumulative" values={ep.map((e) => e.population_net_usd)} kind="line" format={(v) => fmtUsd(v, { digits: 0 })} color="var(--lagoon)" />
+      <EpochMini epochs={ep} title="Living agents" values={ep.map((e) => e.alive)} kind="line" format={(v) => String(Math.round(v))} color="var(--ink)" />
+      <EpochMini epochs={ep} title="Diversity" note="Gini-Simpson over niches" values={ep.map((e) => e.diversity)} kind="line" format={(v) => v.toFixed(2)} color="var(--ochre)" />
+      <EpochMini epochs={ep} title="LLM spend" note="per epoch" values={ep.map((e) => e.llm_cost_usd)} kind="bars" format={(v) => (v === 0 ? "$0" : v < 1 ? `$${v.toFixed(2)}` : v < 10 ? `$${v.toFixed(1)}` : `$${Math.round(v)}`)} color="var(--red)" />
+      <EpochMini epochs={ep} title="Population net P&L" note="cumulative" values={ep.map((e) => e.population_net_usd)} kind="line" format={(v) => fmtUsd(v, { digits: 0 })} color="var(--sea)" />
     </div>
   );
 }
@@ -205,7 +205,7 @@ export function MullerPlot({ bundle, base }: { bundle: RunBundle; base: string }
           const name = byId.get(L.id)?.name ?? L.id;
           return (
             <g key={L.id}>
-              <path d={d} fill={lineageColor(idx)} fillOpacity={0.72} stroke="var(--bg)" strokeWidth={0.75}>
+              <path d={d} fill={lineageColor(idx)} fillOpacity={0.72} stroke="var(--paper)" strokeWidth={0.75}>
                 <title>{`${name} lineage`}</title>
               </path>
               {share > 0.03 && (

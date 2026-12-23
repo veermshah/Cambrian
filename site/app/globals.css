@@ -1,33 +1,37 @@
-/* Cambrian showcase. Dark first: a shale-blue ground, bone text, and one
-   diverging pair (lagoon for profit, amber for loss) that every chart shares.
-   Strata: market regimes tint the background of every time axis the same way. */
+/* Cambrian showcase, printed like a natural-history plate: warm paper, one
+   black ink, and three hand-colouring washes used only on the animals and
+   their lifelines. Coral is Solana, sea green is Base, ochre is a trait that
+   mutated. Money follows the ledger convention: profit in black, loss in red. */
 
 :root {
-  --bg: #152029;
-  --bg-deep: #101a22;
-  --surface: #1b2832;
-  --surface-2: #22313d;
-  --line: #2c3d4a;
-  --line-strong: #3d5262;
-  --bone: #ece4d2;
-  --text: #dcd6c8;
-  --muted: #a3b2ba;
-  --faint: #73868f;
-  --lagoon: #52c7b8;
-  --amber: #eba44a;
-  --violet: #a99ce0;
-  --dead: #8a969d;
-  --focus: #f3d98b;
+  --paper: #f4efe2;
+  --paper-deep: #ebe4d2;
+  --surface: rgba(31, 27, 22, 0.045);
+  --surface-2: #eae2cf;
+  --line: #cfc4ab;
+  --line-strong: #95886d;
+  --ink: #1f1b16;
+  --text: #2e2820;
+  --muted: #5b5142;
+  --faint: #6f634c;
+  --sea: #2f6b57;
+  --red: #a5341c;
+  --ochre: #85590a;
+  --dead: #6a5f4e;
+  --focus: #85590a;
+  --coral: #d96c4f;
+  --green: #5b8c7b;
+  --tide: #c5d6c6;
 
-  --regime-bull: rgba(82, 199, 184, 0.075);
-  --regime-recovery: rgba(127, 178, 229, 0.075);
-  --regime-chop: rgba(163, 178, 186, 0.045);
-  --regime-bear: rgba(235, 164, 74, 0.075);
-  --regime-crash: rgba(232, 112, 74, 0.14);
-  --holdout-line: rgba(236, 228, 210, 0.16);
+  --regime-bull: rgba(91, 140, 123, 0.16);
+  --regime-recovery: rgba(91, 140, 123, 0.08);
+  --regime-chop: rgba(31, 27, 22, 0.02);
+  --regime-bear: rgba(203, 154, 69, 0.13);
+  --regime-crash: rgba(217, 108, 79, 0.2);
+  --holdout-line: rgba(31, 27, 22, 0.16);
 
-  --font-serif: "Newsreader", Georgia, serif;
-  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
+  --font-serif: var(--font-fell), "IM Fell English", Georgia, serif;
+  --font-sans: var(--font-garamond), "EB Garamond", Georgia, serif;
 
   --step--1: 0.8125rem;
   --step-0: 1rem;
@@ -38,7 +42,7 @@
 
   --gutter: 16px;
   --measure: 66ch;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 *,
@@ -49,12 +53,13 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  background: var(--bg);
+  background: var(--paper);
+  font-size: 112.5%;
 }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--paper) url(/plate/paper.jpg) 0 0 / 1024px;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--step-0);
@@ -64,14 +69,14 @@ body {
 }
 
 a {
-  color: var(--bone);
+  color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-underline-offset: 0.18em;
   text-decoration-thickness: 1px;
 }
 a:hover {
-  text-decoration-color: var(--lagoon);
+  text-decoration-color: var(--sea);
 }
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -90,20 +95,17 @@ h1,
 h2,
 h3 {
   font-family: var(--font-serif);
-  font-weight: 500;
-  color: var(--bone);
+  font-weight: 400;
+  color: var(--ink);
   line-height: 1.12;
-  letter-spacing: -0.01em;
   margin: 0 0 0.5em;
 }
 h1 {
   font-size: var(--step-3);
-  font-variation-settings: "opsz" 72;
 }
 h2 {
   font-size: var(--step-2);
   margin-top: 2.2em;
-  font-variation-settings: "opsz" 48;
 }
 h3 {
   font-size: var(--step-1);
@@ -116,7 +118,7 @@ p {
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.86em;
-  color: var(--bone);
+  color: var(--ink);
   background: var(--surface-2);
   padding: 0.05em 0.35em;
   border-radius: 3px;
@@ -146,8 +148,8 @@ code {
   position: absolute;
   left: -999px;
   top: 8px;
-  background: var(--bone);
-  color: var(--bg);
+  background: var(--ink);
+  color: var(--paper);
   padding: 8px 12px;
   z-index: 10;
 }
@@ -159,10 +161,10 @@ code {
   color: var(--muted);
 }
 .pos {
-  color: var(--lagoon);
+  color: var(--ink);
 }
 .neg {
-  color: var(--amber);
+  color: var(--red);
 }
 .fine {
   font-size: var(--step--1);
@@ -172,7 +174,7 @@ code {
 
 .site-header {
   border-bottom: 1px solid var(--line);
-  background: var(--bg-deep);
+  background: var(--paper-deep);
 }
 .site-header-inner {
   display: flex;
@@ -188,12 +190,11 @@ code {
   gap: 10px;
   font-family: var(--font-serif);
   font-size: 1.4rem;
-  color: var(--bone);
+  color: var(--ink);
   text-decoration: none;
-  font-variation-settings: "opsz" 36;
 }
 .wordmark svg {
-  color: var(--lagoon);
+  color: var(--sea);
 }
 .site-header nav {
   display: flex;
@@ -205,7 +206,7 @@ code {
   text-decoration: none;
 }
 .site-header nav a:hover {
-  color: var(--bone);
+  color: var(--ink);
 }
 
 .run-header {
@@ -222,7 +223,7 @@ code {
 .run-title {
   margin: 0;
   font-size: 0.95rem;
-  color: var(--bone);
+  color: var(--ink);
 }
 
 .badges {
@@ -239,7 +240,7 @@ code {
   font-size: 0.8rem;
   line-height: 1;
   padding: 6px 9px;
-  border-radius: 999px;
+  border-radius: 2px;
   border: 1px solid var(--line-strong);
   color: var(--text);
   white-space: nowrap;
@@ -248,20 +249,20 @@ code {
   text-overflow: ellipsis;
 }
 .badge-sim {
-  border-color: rgba(127, 178, 229, 0.5);
-  color: #b5d0ec;
+  border-color: rgba(47, 107, 87, 0.4);
+  color: var(--sea);
 }
 .badge-live {
-  border-color: rgba(82, 199, 184, 0.6);
-  color: var(--lagoon);
+  border-color: rgba(47, 107, 87, 0.5);
+  color: var(--sea);
 }
 .badge-claude {
-  border-color: rgba(169, 156, 224, 0.6);
-  color: #c9bff0;
+  border-color: rgba(133, 89, 10, 0.5);
+  color: var(--ochre);
 }
 .badge-offline {
-  border-color: rgba(235, 164, 74, 0.55);
-  color: var(--amber);
+  border-color: rgba(165, 52, 28, 0.35);
+  color: var(--red);
 }
 .badge-plain {
   color: var(--muted);
@@ -287,17 +288,17 @@ code {
   font-size: 0.95rem;
 }
 .section-nav a:hover {
-  color: var(--bone);
+  color: var(--ink);
 }
 .section-nav a[aria-current="page"] {
-  color: var(--bone);
-  border-bottom-color: var(--lagoon);
+  color: var(--ink);
+  border-bottom-color: var(--sea);
 }
 
 .site-footer {
   margin-top: 96px;
   border-top: 1px solid var(--line);
-  background: var(--bg-deep);
+  background: var(--paper-deep);
   padding: 28px 0 40px;
   font-size: 0.95rem;
   color: var(--muted);
@@ -313,8 +314,8 @@ code {
 }
 
 .notice {
-  border-left: 3px solid var(--amber);
-  background: rgba(235, 164, 74, 0.07);
+  border-left: 3px solid var(--red);
+  background: rgba(165, 52, 28, 0.35);
   padding: 7px 14px;
   margin: 0 0 6px;
   max-width: 100%;
@@ -324,10 +325,10 @@ code {
   cursor: pointer;
 }
 .notice summary::marker {
-  color: var(--amber);
+  color: var(--red);
 }
 .notice strong {
-  color: var(--bone);
+  color: var(--ink);
 }
 .notice ul {
   margin: 8px 0 0;
@@ -339,22 +340,22 @@ code {
 .btn {
   font: inherit;
   font-size: 0.92rem;
-  color: var(--bg);
-  background: var(--bone);
+  color: var(--paper);
+  background: var(--ink);
   border: 0;
-  border-radius: 999px;
+  border-radius: 2px;
   padding: 8px 16px;
   cursor: pointer;
   white-space: nowrap;
 }
 .btn:hover {
-  background: #fff8e8;
+  background: #3a332a;
 }
 .linklike {
   font: inherit;
   background: none;
   border: 0;
-  color: var(--bone);
+  color: var(--ink);
   text-decoration: underline;
   cursor: pointer;
   margin-left: 10px;
@@ -366,7 +367,7 @@ code {
   font-size: 0.75rem;
   border: 1px solid var(--line-strong);
   color: var(--muted);
-  border-radius: 999px;
+  border-radius: 2px;
   padding: 2px 8px;
   margin-left: 8px;
   vertical-align: middle;
@@ -383,7 +384,7 @@ code {
   font-size: 1.05rem;
 }
 .band {
-  background: var(--bg-deep);
+  background: var(--paper-deep);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   padding: 40px 0 44px;
@@ -418,9 +419,7 @@ code {
 .hero h1.pitch {
   font-size: clamp(2.1rem, 4.2vw, 3.15rem);
   font-weight: 400;
-  letter-spacing: -0.022em;
   line-height: 1.05;
-  font-variation-settings: "opsz" 72;
   max-width: 24ch;
   margin: 0;
   text-wrap: balance;
@@ -431,7 +430,6 @@ code {
   line-height: 1.5;
   color: var(--text);
   max-width: 60ch;
-  font-variation-settings: "opsz" 16;
 }
 .hero-top {
   display: flex;
@@ -455,14 +453,14 @@ code {
   padding: 10px 18px;
 }
 .btn-primary {
-  color: var(--bg);
+  color: var(--paper);
 }
 .btn-primary:hover {
-  color: var(--bg);
+  color: var(--paper);
 }
 .btn-quiet {
   background: transparent;
-  color: var(--bone);
+  color: var(--ink);
   border: 1px solid var(--line-strong);
 }
 .btn-quiet:hover {
@@ -509,7 +507,7 @@ code {
   font-family: var(--font-serif);
   font-size: 2rem;
   line-height: 1.1;
-  color: var(--bone);
+  color: var(--ink);
   font-variant-numeric: lining-nums tabular-nums;
 }
 .ledger .of {
@@ -543,7 +541,7 @@ code {
 }
 .scrub input[type="range"] {
   width: 100%;
-  accent-color: var(--lagoon);
+  accent-color: var(--sea);
 }
 .phylo-readout {
   display: flex;
@@ -556,14 +554,14 @@ code {
   min-width: 0;
 }
 .readout-epoch {
-  color: var(--bone);
+  color: var(--ink);
   min-width: 8.5em;
 }
 .regime-chip {
   display: inline-block;
   font-size: 0.78rem;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 2px;
   border: 1px solid var(--line-strong);
   color: var(--muted);
   margin-left: 6px;
@@ -572,20 +570,20 @@ code {
   margin-left: 0;
 }
 .regime-bull {
-  color: var(--lagoon);
-  border-color: rgba(82, 199, 184, 0.5);
+  color: var(--sea);
+  border-color: rgba(47, 107, 87, 0.5);
 }
 .regime-recovery {
-  color: #9cc4ec;
-  border-color: rgba(127, 178, 229, 0.5);
+  color: var(--sea);
+  border-color: rgba(47, 107, 87, 0.4);
 }
 .regime-bear {
-  color: var(--amber);
-  border-color: rgba(235, 164, 74, 0.5);
+  color: var(--red);
+  border-color: rgba(165, 52, 28, 0.35);
 }
 .regime-crash {
-  color: #f08a63;
-  border-color: rgba(240, 138, 99, 0.6);
+  color: var(--red);
+  border-color: rgba(165, 52, 28, 0.6);
 }
 
 .phylo-scroll {
@@ -620,19 +618,19 @@ code {
   fill: var(--line-strong);
 }
 .phylo .strip-bull {
-  fill: var(--lagoon);
+  fill: var(--sea);
   opacity: 0.55;
 }
 .phylo .strip-recovery {
-  fill: #7fb2e5;
+  fill: var(--sea);
   opacity: 0.55;
 }
 .phylo .strip-bear {
-  fill: var(--amber);
+  fill: var(--red);
   opacity: 0.55;
 }
 .phylo .strip-crash {
-  fill: #f08a63;
+  fill: var(--red);
   opacity: 0.85;
 }
 .phylo .strip-chop {
@@ -657,15 +655,15 @@ code {
 }
 .link-cross {
   fill: none;
-  stroke: var(--violet);
+  stroke: var(--ochre);
   stroke-width: 1.4;
   stroke-dasharray: 3 3;
 }
 .mark {
-  fill: var(--bone);
+  fill: var(--ink);
 }
 .mark-cross {
-  fill: var(--violet);
+  fill: var(--ochre);
 }
 .dagger {
   fill: var(--dead);
@@ -678,7 +676,7 @@ code {
 }
 .paused-mark {
   fill: none;
-  stroke: var(--bone);
+  stroke: var(--ink);
   stroke-width: 1.4;
 }
 .life {
@@ -710,10 +708,10 @@ code {
 }
 .life.is-hover .life-label,
 .life:focus-visible .life-label {
-  fill: var(--bone);
+  fill: var(--ink);
 }
 .cursor {
-  stroke: var(--bone);
+  stroke: var(--ink);
   stroke-width: 1;
   opacity: 0.6;
 }
@@ -732,14 +730,14 @@ code {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  box-shadow: 0 10px 30px rgba(5, 10, 14, 0.5);
+  box-shadow: 0 10px 30px rgba(31, 27, 22, 0.18);
 }
 .phylo-tip strong {
   font-family: var(--font-serif);
-  font-weight: 500;
+  font-weight: 400;
   font-style: italic;
   font-size: 1.05rem;
-  color: var(--bone);
+  color: var(--ink);
 }
 .tip-meta {
   color: var(--muted);
@@ -799,7 +797,7 @@ code {
   grid-area: label;
   display: flex;
   flex-direction: column;
-  color: var(--bone);
+  color: var(--ink);
   font-size: 0.98rem;
 }
 .hbar-label .dim {
@@ -827,14 +825,14 @@ code {
   border-radius: 2px;
 }
 .bar-evolved {
-  background: var(--lagoon);
+  background: var(--sea);
 }
 .bar-seed {
-  background: var(--bone);
+  background: var(--ink);
   opacity: 0.6;
 }
 .bar-hold {
-  background: var(--amber);
+  background: var(--red);
   opacity: 0.75;
 }
 .hbar-value {
@@ -889,7 +887,7 @@ code {
   place-items: center;
   font-family: var(--font-serif);
   font-size: 1.05rem;
-  color: var(--bone);
+  color: var(--ink);
 }
 .loop li:last-child::before {
   border-color: var(--dead);
@@ -914,8 +912,8 @@ code {
   color: var(--muted);
 }
 .funnel figcaption strong {
-  color: var(--bone);
-  font-weight: 500;
+  color: var(--ink);
+  font-weight: 400;
 }
 .funnel ol {
   list-style: none;
@@ -941,7 +939,7 @@ code {
   grid-area: name;
   display: flex;
   flex-direction: column;
-  color: var(--bone);
+  color: var(--ink);
 }
 .funnel-name .dim {
   font-size: 0.8rem;
@@ -955,11 +953,11 @@ code {
   overflow: hidden;
 }
 .funnel-pass {
-  background: var(--lagoon);
+  background: var(--sea);
   opacity: 0.8;
 }
 .funnel-fail {
-  background: repeating-linear-gradient(135deg, var(--amber) 0 3px, transparent 3px 6px);
+  background: repeating-linear-gradient(135deg, var(--red) 0 3px, transparent 3px 6px);
 }
 .funnel-count {
   grid-area: count;
@@ -992,7 +990,7 @@ code {
   line-height: 1.55;
   color: var(--text);
   padding-left: 16px;
-  border-left: 2px solid var(--violet);
+  border-left: 2px solid var(--ochre);
   max-width: 68ch;
 }
 .reasoning-foot,
@@ -1008,21 +1006,21 @@ code {
   padding: 2px 8px;
   border-radius: 3px;
   background: var(--surface-2);
-  color: var(--bone);
+  color: var(--ink);
 }
 .brain-tag {
   font-size: 0.78rem;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 2px;
   border: 1px solid;
 }
 .brain-claude {
-  color: #c9bff0;
-  border-color: rgba(169, 156, 224, 0.55);
+  color: var(--ochre);
+  border-color: rgba(133, 89, 10, 0.5);
 }
 .brain-offline {
-  color: var(--amber);
-  border-color: rgba(235, 164, 74, 0.5);
+  color: var(--red);
+  border-color: rgba(165, 52, 28, 0.35);
 }
 .changes {
   list-style: none;
@@ -1043,7 +1041,7 @@ code {
   padding-left: 14px;
 }
 .obit.wide {
-  background: rgba(138, 150, 157, 0.07);
+  background: rgba(31, 27, 22, 0.045);
   border: 0;
   border-left: 3px solid var(--dead);
   padding: 16px 20px 4px;
@@ -1053,7 +1051,7 @@ code {
   margin-top: 0;
 }
 .cause {
-  color: var(--amber);
+  color: var(--red);
 }
 
 /* ---------------------------------------------------------------- research */
@@ -1078,7 +1076,7 @@ code {
 .ref-title {
   font-family: var(--font-serif);
   font-size: 1.2rem;
-  color: var(--bone);
+  color: var(--ink);
 }
 .refs p {
   margin: 6px 0;
@@ -1111,7 +1109,7 @@ code {
 }
 .table thead th {
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 400;
   border-bottom-color: var(--line-strong);
   padding: 0;
 }
@@ -1128,7 +1126,7 @@ code {
 }
 .table thead th[aria-sort="ascending"],
 .table thead th[aria-sort="descending"] {
-  color: var(--bone);
+  color: var(--ink);
 }
 .table thead th.rank {
   padding: 8px 10px;
@@ -1175,7 +1173,7 @@ code {
   white-space: normal;
 }
 .table.diff .diff-to {
-  color: var(--bone);
+  color: var(--ink);
   white-space: normal;
 }
 
@@ -1196,7 +1194,7 @@ code {
 .filters select {
   font: inherit;
   font-size: 0.92rem;
-  color: var(--bone);
+  color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: 4px;
@@ -1218,7 +1216,7 @@ code {
 }
 .archive-controls .scrub span {
   white-space: nowrap;
-  color: var(--bone);
+  color: var(--ink);
   min-width: 5.5em;
   font-variant-numeric: tabular-nums;
 }
@@ -1260,7 +1258,7 @@ code {
   border-radius: 4px;
   padding: 0;
   vertical-align: top;
-  outline: 1px solid transparent;
+  outline: 1px solid var(--line-strong);
 }
 .cell a {
   display: flex;
@@ -1268,7 +1266,7 @@ code {
   justify-content: space-between;
   height: 100%;
   padding: 6px 8px;
-  color: #0e171d;
+  color: inherit;
   text-decoration: none;
 }
 .cell-name {
@@ -1288,7 +1286,8 @@ code {
   font-weight: 600;
 }
 .cell-empty {
-  background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--bg) 4px 8px);
+  outline-color: var(--line);
+  background: repeating-linear-gradient(0deg, var(--line) 0 1px, transparent 1px 5px);
 }
 .cell-none {
   display: block;
@@ -1297,8 +1296,7 @@ code {
   font-size: 0.8rem;
 }
 .cell-new {
-  outline: 2px solid var(--bone);
-  outline-offset: 1px;
+  outline: 2px solid var(--ink);
 }
 
 /* ---------------------------------------------------------------- charts */
@@ -1318,10 +1316,10 @@ code {
   font-family: var(--font-sans);
 }
 .chart-note.strong {
-  fill: var(--bone);
+  fill: var(--ink);
 }
 .holdout-edge {
-  stroke: var(--bone);
+  stroke: var(--ink);
   stroke-width: 1;
   stroke-dasharray: 4 3;
 }
@@ -1330,10 +1328,10 @@ code {
   stroke-width: 1.75;
 }
 .series-sol {
-  stroke: var(--bone);
+  stroke: var(--ink);
 }
 .series-eth {
-  stroke: var(--violet);
+  stroke: var(--ochre);
   opacity: 0.85;
 }
 .swatch {
@@ -1342,10 +1340,10 @@ code {
   height: 3px;
 }
 .swatch-sol {
-  background: var(--bone);
+  background: var(--ink);
 }
 .swatch-eth {
-  background: var(--violet);
+  background: var(--ochre);
 }
 .baseline {
   stroke: var(--faint);
@@ -1371,7 +1369,7 @@ code {
 }
 .mini-title {
   font-size: 0.92rem;
-  color: var(--bone);
+  color: var(--ink);
   margin-bottom: 4px;
 }
 .mini-title .dim {
@@ -1383,28 +1381,28 @@ code {
   font-style: italic;
 }
 .row-label {
-  fill: var(--bone);
+  fill: var(--ink);
   font-size: 13px;
   font-family: var(--font-sans);
 }
 .dot-evolved {
-  fill: var(--lagoon);
+  fill: var(--sea);
   fill-opacity: 0.8;
-  stroke: var(--bg);
+  stroke: var(--paper);
 }
 .dot-seed {
-  fill: var(--bone);
+  fill: var(--ink);
   fill-opacity: 0.6;
-  stroke: var(--bg);
+  stroke: var(--paper);
 }
 .mean-tick {
   stroke-width: 2.5;
 }
 .mean-tick.dot-evolved {
-  stroke: var(--lagoon);
+  stroke: var(--sea);
 }
 .mean-tick.dot-seed {
-  stroke: var(--bone);
+  stroke: var(--ink);
 }
 .mean-label {
   fill: var(--text);
@@ -1412,7 +1410,7 @@ code {
   font-family: var(--font-sans);
 }
 .hold-line {
-  stroke: var(--amber);
+  stroke: var(--red);
   stroke-width: 1.5;
   stroke-dasharray: 5 3;
 }
@@ -1441,7 +1439,7 @@ code {
   margin: 0;
   font-family: var(--font-serif);
   font-size: 1.35rem;
-  color: var(--bone);
+  color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums;
 }
 .caption-block {
@@ -1499,7 +1497,7 @@ code {
   gap: 6px;
   font-size: 0.88rem;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: 2px;
   padding: 5px 12px 5px 8px;
   cursor: pointer;
   color: var(--muted);
@@ -1510,7 +1508,7 @@ code {
   pointer-events: none;
 }
 .chip:has(input:checked) {
-  color: var(--bone);
+  color: var(--ink);
   background: var(--surface-2);
   border-color: var(--faint);
 }
@@ -1545,9 +1543,9 @@ code {
 .feed-epoch {
   font-family: var(--font-sans);
   font-size: 0.92rem;
-  color: var(--bone);
+  color: var(--ink);
   margin: 4px 0;
-  font-weight: 500;
+  font-weight: 400;
 }
 .feed-epochs ul {
   list-style: none;
@@ -1564,24 +1562,24 @@ code {
   text-decoration-color: transparent;
 }
 .ev a:hover {
-  text-decoration-color: var(--lagoon);
+  text-decoration-color: var(--sea);
 }
 .ev-birth .ev-glyph {
-  color: var(--lagoon);
+  color: var(--sea);
 }
 .ev-death .ev-glyph,
 .ev-death a {
   color: var(--dead);
 }
 .ev-proposal_rejected .ev-glyph {
-  color: var(--amber);
+  color: var(--red);
 }
 .ev-milestone .ev-glyph {
-  color: var(--violet);
+  color: var(--ochre);
 }
 .ev-milestone a,
 .ev-milestone span {
-  color: var(--bone);
+  color: var(--ink);
 }
 
 /* ---------------------------------------------------------------- agent */
@@ -1594,7 +1592,6 @@ code {
   font-size: var(--step-4);
   font-style: italic;
   font-weight: 400;
-  letter-spacing: -0.02em;
 }
 .agent-head h1.is-dead {
   color: var(--dead);
@@ -1652,7 +1649,7 @@ code {
 .rule-conf span {
   display: block;
   height: 100%;
-  background: var(--violet);
+  background: var(--ochre);
 }
 .decisions {
   list-style: none;
@@ -1696,10 +1693,10 @@ code {
   background: var(--surface);
   border-radius: 6px;
   padding: 14px 18px 6px;
-  border-left: 3px solid var(--lagoon);
+  border-left: 3px solid var(--sea);
 }
 .proposal-rejected {
-  border-left-color: var(--amber);
+  border-left-color: var(--red);
 }
 .proposal-head {
   display: flex;
@@ -1739,17 +1736,17 @@ code {
   font-size: 10px;
 }
 .trail-pass .trail-dot {
-  background: var(--lagoon);
-  border-color: var(--lagoon);
-  color: var(--bg);
+  background: var(--sea);
+  border-color: var(--sea);
+  color: var(--paper);
 }
 .trail-fail {
-  color: var(--amber);
+  color: var(--red);
 }
 .trail-fail .trail-dot {
-  background: var(--amber);
-  border-color: var(--amber);
-  color: var(--bg);
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--paper);
 }
 .trail-skip {
   opacity: 0.5;
@@ -1842,7 +1839,7 @@ svg a text {
   max-width: none;
 }
 .tick-death {
-  color: var(--amber);
+  color: var(--red);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1855,10 +1852,10 @@ svg a text {
   width: auto;
 }
 .tick-death .dagger-mark {
-  stroke: var(--amber);
+  stroke: var(--red);
 }
 .tick-birth {
-  color: var(--lagoon);
+  color: var(--sea);
   font-family: var(--font-serif);
   font-style: italic;
   font-size: 1rem;
@@ -1908,10 +1905,10 @@ svg a text {
 @keyframes dagger-drop {
   0% {
     transform: scale(2.4);
-    stroke: var(--amber);
+    stroke: var(--red);
   }
   60% {
-    stroke: var(--amber);
+    stroke: var(--red);
   }
   100% {
     transform: scale(1);
@@ -1920,7 +1917,7 @@ svg a text {
 @keyframes label-dying {
   0%,
   60% {
-    fill: var(--amber);
+    fill: var(--red);
   }
 }
 
@@ -1955,8 +1952,8 @@ svg a text {
   flex: none;
 }
 .live-dot.is-on {
-  background: var(--lagoon);
-  box-shadow: 0 0 0 4px rgba(82, 199, 184, 0.18);
+  background: var(--sea);
+  box-shadow: 0 0 0 4px rgba(47, 107, 87, 0.2);
 }
 .live-totals {
   margin-top: 16px;

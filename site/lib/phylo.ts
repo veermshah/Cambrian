@@ -69,6 +69,19 @@ export function treeData(bundle: RunBundle): TreeData {
     cause: a.cause_of_death,
     track: netTrack(a),
   }));
+  const epochs: TreeEpoch[] = bundle.epochs.map((e) => ({
+    epoch: e.epoch,
+    regime: e.regime,
+    alive: e.alive,
+    born: e.born.length,
+    died: e.died.length,
+  }));
+  const epochCount = Math.max(bundle.run.epoch_count, ...bundle.epochs.map((e) => e.epoch), 1);
+  return { agents, epochs, epochCount, ...layout(agents) };
+}
+
+/** Which row each agent's line sits on, and the founders in order. */
+export function layout(agents: TreeAgent[]): Pick<TreeData, "rows" | "roots"> {
   const ids = new Set(agents.map((a) => a.id));
   const kids = new Map<string, TreeAgent[]>();
   const roots: TreeAgent[] = [];
@@ -97,16 +110,7 @@ export function treeData(bundle: RunBundle): TreeData {
     children.forEach(place);
   };
   roots.forEach(place);
-
-  const epochs: TreeEpoch[] = bundle.epochs.map((e) => ({
-    epoch: e.epoch,
-    regime: e.regime,
-    alive: e.alive,
-    born: e.born.length,
-    died: e.died.length,
-  }));
-  const epochCount = Math.max(bundle.run.epoch_count, ...bundle.epochs.map((e) => e.epoch), 1);
-  return { agents, epochs, epochCount, rows, roots: roots.map((r) => r.id) };
+  return { rows, roots: roots.map((r) => r.id) };
 }
 
 /** Ancestors (by both parents) and descendants of an agent, for hover highlighting. */
