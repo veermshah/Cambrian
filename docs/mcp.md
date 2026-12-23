@@ -215,7 +215,7 @@ go test -v -run TestEndToEndInMemory ./internal/mcpserver/   # prints every tool
 ```
 
 The tests cover every tool against the recorded `sim-7-offline` bundle (and
-the crossover-heavy `sample` bundle), an end-to-end session over the SDK's
+a generated, crossover-heavy `sample` fixture in `internal/mcpserver/testdata`), an end-to-end session over the SDK's
 in-memory transport, a real stdio subprocess, the streamable HTTP mode, and
 the live source against the real `internal/api` server with API-key auth. No
 test touches the network.

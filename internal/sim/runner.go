@@ -63,6 +63,7 @@ type Config struct {
 	Seeds              []Seed
 	Title              string
 	Logf               func(format string, args ...any)
+	OnEpoch            func(done int) // called after each epoch, for progress
 }
 
 func (c *Config) defaults() {
@@ -235,11 +236,7 @@ func (r *Runner) spawn(g agent.AgentGenome, origin string, parent, second *simAg
 		balance:     capital,
 		peakBalance: capital,
 	}
-	a.genus = len(r.agents) // seeds found a genus each, in order
-	if parent != nil {
-		a.genus = parent.genus
-	}
-	display := binomial(a.genus, r.cfg.Seed, id, r.usedNames)
+	display := binomial(genusOf(g.TaskType, g.Chain), r.cfg.Seed, id, r.usedNames)
 	a.strat = &agent.Strategist{
 		AgentID: id, AgentName: display, Genome: g, LLM: brain, Task: task,
 		Store: store, MaxOutputTokens: 1024,
@@ -302,6 +299,9 @@ func (r *Runner) Run(ctx context.Context) (*Bundle, error) {
 		}
 		r.closeEpoch(ctx, e, startTick, endTick-1)
 		r.cfg.Logf("epoch %2d  alive %2d  spend $%.3f", e, len(r.living()), r.llmSpend)
+		if r.cfg.OnEpoch != nil {
+			r.cfg.OnEpoch(e)
+		}
 	}
 	r.finishAgents()
 	if err := r.holdout(ctx); err != nil {

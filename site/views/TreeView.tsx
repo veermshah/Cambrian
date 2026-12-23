@@ -22,13 +22,11 @@ export default function TreeView({ bundle, base }: { bundle: RunBundle; base: st
       <section className="wrap section">
         <h1>Family tree</h1>
         <p className="section-lede">
-          Each line is one agent&apos;s life, left to right through {tree.epochCount} epochs. It starts where the agent
-          was born and ends where it died or where the run ended. Colour tracks its running net P&amp;L, so you can see
-          a lineage turn from profit to loss before it dies. {lineages} seed lineages started;{" "}
-          {extinct} left no living descendants. Hover a line to light up its ancestors and descendants; select it to
-          read its genome.
+          Each line is one life, left to right through {tree.epochCount} days. It starts where the agent was born and ends
+          where it died or where the run ended. {lineages} families started, and {extinct} left no living descendants.
+          Select a line to read that agent&apos;s life.
         </p>
-        <Phylogeny data={tree} base={base} scale={pnlScale(bundle.agents)} variant="full" />
+        <Phylogeny data={tree} base={base} scale={pnlScale(bundle.agents)} variant="full" unit="Day" />
       </section>
     </>
   );

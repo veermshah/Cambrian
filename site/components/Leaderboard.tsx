@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { CHAIN_LABEL, TASK_LABEL, TASK_SHORT, fmtPct, fmtUsd, modelLabel, pnlColor } from "@/lib/derive";
+import type { Body } from "@/lib/genes";
+import Specimen from "./Specimen";
 import type { TaskType, ChainName, AgentRecord } from "@/lib/run-bundle";
 
 export interface BoardRow {
@@ -21,20 +23,21 @@ export interface BoardRow {
   trades: number;
   winRate: number;
   children: number;
+  body: Body;
 }
 
 type Key = "name" | "net" | "gross" | "llm" | "trades" | "winRate" | "gen" | "born" | "children";
 
 const COLS: { key: Key; label: string; numeric: boolean }[] = [
   { key: "name", label: "Agent", numeric: false },
-  { key: "net", label: "Net P&L", numeric: true },
-  { key: "gross", label: "Gross", numeric: true },
-  { key: "llm", label: "LLM cost", numeric: true },
+  { key: "net", label: "Profit", numeric: true },
+  { key: "gross", label: "From trading", numeric: true },
+  { key: "llm", label: "Paid for advice", numeric: true },
   { key: "trades", label: "Trades", numeric: true },
   { key: "winRate", label: "Win rate", numeric: true },
-  { key: "gen", label: "Gen", numeric: true },
+  { key: "gen", label: "Generation", numeric: true },
   { key: "children", label: "Children", numeric: true },
-  { key: "born", label: "Lived", numeric: true },
+  { key: "born", label: "Days lived", numeric: true },
 ];
 
 export default function Leaderboard({ rows, base, scale, models }: { rows: BoardRow[]; base: string; scale: number; models: string[] }) {
@@ -83,7 +86,7 @@ export default function Leaderboard({ rows, base, scale, models }: { rows: Board
           </select>
         </label>
         <label>
-          Task
+          Trade
           <select value={task} onChange={(e) => setTask(e.target.value)}>
             <option value="all">All</option>
             {(Object.keys(TASK_LABEL) as TaskType[]).map((t) => (
@@ -101,7 +104,7 @@ export default function Leaderboard({ rows, base, scale, models }: { rows: Board
           </select>
         </label>
         <label>
-          Model
+          Adviser
           <select value={model} onChange={(e) => setModel(e.target.value)}>
             <option value="all">All</option>
             {models.map((m) => (
@@ -138,7 +141,6 @@ export default function Leaderboard({ rows, base, scale, models }: { rows: Board
                   </button>
                 </th>
               ))}
-              <th scope="col">Niche</th>
             </tr>
           </thead>
           <tbody>
@@ -146,11 +148,17 @@ export default function Leaderboard({ rows, base, scale, models }: { rows: Board
               <tr key={r.id} className={r.status === "dead" ? "row-dead" : undefined}>
                 <td className="rank">{i + 1}</td>
                 <th scope="row">
-                  <a href={`${base}/agents/${r.id}/`}>
-                    {r.status === "dead" && <span className="dagger" aria-label="dead">† </span>}
-                    {r.name}
-                  </a>
-                  {r.status === "paused" && <span className="pill">paused</span>}
+                  <Specimen {...r.body} dead={r.status === "dead"} className="row-animal" />
+                  <span className="row-name">
+                    <a href={`${base}/agents/${r.id}/`}>
+                      {r.status === "dead" && <span className="dagger" aria-label="dead">† </span>}
+                      {r.name}
+                    </a>
+                    {r.status === "paused" && <span className="pill">paused</span>}
+                    <span className="niche">
+                      {TASK_SHORT[r.task]}, {CHAIN_LABEL[r.chain]}, {modelLabel(r.model)}
+                    </span>
+                  </span>
                 </th>
                 <td className="num" style={{ color: pnlColor(r.net, scale) }}>{fmtUsd(r.net, { sign: true })}</td>
                 <td className="num">{fmtUsd(r.gross, { sign: true })}</td>
@@ -161,9 +169,6 @@ export default function Leaderboard({ rows, base, scale, models }: { rows: Board
                 <td className="num">{r.children}</td>
                 <td className="num">
                   {r.born}–{r.died ?? "end"}
-                </td>
-                <td className="niche">
-                  {TASK_SHORT[r.task]}, {CHAIN_LABEL[r.chain]}, {modelLabel(r.model)}
                 </td>
               </tr>
             ))}

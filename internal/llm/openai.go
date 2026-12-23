@@ -135,3 +135,10 @@ func (c *OpenAIClient) Complete(ctx context.Context, system, user string, maxTok
 func (c *OpenAIClient) CalculateCost(inputTokens, outputTokens int) float64 {
 	return computeCost(c.model, inputTokens, outputTokens)
 }
+
+func truncateForLog(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}

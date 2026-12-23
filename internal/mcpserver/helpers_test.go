@@ -7,14 +7,15 @@ import (
 	"testing"
 )
 
-// runsDir is the repo's recorded bundles (site/public/runs).
+// runsDir holds the published run plus a generated bundle with plenty of
+// crossover. The generated one is a fixture only and is never published.
 func runsDir(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("cannot locate test file")
 	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "site", "public", "runs")
+	return filepath.Join(filepath.Dir(file), "testdata", "runs")
 }
 
 func simSource(t *testing.T) *BundleSource {

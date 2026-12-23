@@ -1,9 +1,15 @@
-# Cambrian showcase site
+# The Cambrian website
 
-A static Next.js site that renders Cambrian run bundles: the family tree of every
-agent, the leaderboard, the MAP-Elites archive, the event timeline and the sealed
-held-out test. It has no server, no backend, no analytics and no API keys. Every
-page is generated at build time from JSON files in `public/runs/`.
+A Next.js site with three things to look at:
+
+- **The live swarm** (`/live/`): agents trading now on real prices with pretend money, read from the swarm's
+  public feed.
+- **Grow your own** (`/grow/`): the project's Go simulator, compiled to WebAssembly, evolving a fresh swarm on the
+  visitor's own machine. No server and no AI model is involved, so visitors can never run up a bill.
+- **Recorded runs** (`/runs/`): complete evolutions, built into pages from the JSON files in `public/runs/`.
+
+Every animal is drawn in the browser from that agent's own settings (`lib/genes.ts` maps settings to a body,
+`lib/engraver/` engraves it, `components/Specimen.tsx` puts it on the page).
 
 ## Run locally
 
@@ -13,11 +19,13 @@ Node 20.9 or newer (22 recommended).
 cd site
 npm ci
 npm run dev        # http://localhost:3000, hot reload
-npm run build      # static export into site/out
-npx serve out      # preview the exported site
+npm run build && npm start
 ```
 
-`npm run typecheck` runs `tsc --noEmit`.
+To see the live page, set `NEXT_PUBLIC_LIVE_FEED_URL` to a swarm's `/public/live` address, for example
+`http://localhost:8080/public/live` for one running on your machine.
+
+After changing the simulator or the trading code, run `make wasm` in the repository root and commit the result.
 
 ## How bundles are loaded
 
@@ -28,17 +36,16 @@ npx serve out      # preview the exported site
   and must match `internal/sim/bundle.go` on the Go side. `schema_version`
   must be `1`.
 - `lib/data.ts` reads these files from disk during `next build` (server
-  components only). Nothing is fetched in the browser.
+  components only).
 - Routes:
-  - The default run lives at the top level: `/`, `/tree/`, `/leaderboard/`,
+  - The default run lives at the top level: `/tree/`, `/leaderboard/`,
     `/archive/`, `/timeline/`, `/holdout/`, `/agents/<agent id>/`.
   - Every run, including the default, is also available under
     `/runs/<run id>/...`, and `/runs/` lists them all.
 
 Every page shows how its run was produced: `run.mode` ("Simulated market" or
 "Live devnet"), `run.brain` ("Brain: Claude" or "Brain: offline stand-in") and
-`run.market_source`. Runs whose notes or title mark them as generated sample
-data, and runs with an offline brain, get a notice above the content. Strategist
+`run.market_source`. Runs with an offline brain get a notice above the content. Strategist
 reasoning is always tagged with whether it came from Claude or the offline
 stand-in.
 
@@ -60,38 +67,23 @@ stand-in.
    ```
 
    The `id` becomes the URL segment, so keep it URL-safe. The newest
-   `created_at` becomes the front page.
+   `created_at` supplies the agents on the front page.
 4. `npm run build` and commit.
 
 To drop a run, delete its file and its index entry. At least one run must be listed.
 
-## Sample data
-
-`scripts/make-sample.mjs` writes `public/runs/sample.json`, a deterministic,
-clearly labelled fake run for layout work (title "Sample data (layout
-preview)", brain "offline", notes say it is not a real run). Regenerate it with
-`npm run sample`; set `SAMPLE_SEED` to try another random seed. It never
-overwrites other runs in `index.json`. Remove it from `index.json` once real
-runs exist if you don't want it listed.
-
 ## Deploy on Vercel
 
-Import the repository and set:
+Import the repository with `site` as the root directory; everything else is the default.
 
-| Setting | Value |
+| Variable | What for |
 |---|---|
-| Root directory | `site` |
-| Framework preset | Next.js |
-| Install command | `npm ci` (default) |
-| Build command | `npm run build` (default) |
-| Output | static export (`output: "export"` in `next.config.ts`, written to `site/out`) |
+| `NEXT_PUBLIC_LIVE_FEED_URL` | The swarm's `/public/live` address. Without it the live page and its links are left out. |
+| `NEXT_PUBLIC_SITE_URL` | Optional. Absolute address for share images on a custom domain. |
 
-No environment variables are required. Optionally set `NEXT_PUBLIC_SITE_URL`
-(for example `https://cambrian.example.com`) so Open Graph image URLs are
-absolute on a custom domain; on Vercel the production URL is used automatically.
-
-The export is plain HTML, CSS and JS, so it also works on any static host:
-upload `site/out`.
+Two small routes run on the server. `/api/live` keeps the last snapshot of the feed, so the live page has something to
+show while the swarm's free host wakes up. `/api/wake` is called by the cron in `vercel.json` every ten minutes from
+13:00 to midnight UTC, which keeps that host awake without using up the free database's monthly hours.
 
 ## Layout of the code
 

@@ -1,0 +1,13 @@
+{
+  "note": "Mean net P&L per agent over the ten sealed days, for `go run ./cmd/sim -brain offline -seed N`, seeds 1 to 8.",
+  "runs": [
+    { "seed": 1, "evolved": 87.01, "founders": 68.2 },
+    { "seed": 2, "evolved": 23.94, "founders": 22.6 },
+    { "seed": 3, "evolved": 15.67, "founders": 64.57 },
+    { "seed": 4, "evolved": 34.09, "founders": 38.98 },
+    { "seed": 5, "evolved": 28.32, "founders": 12.68 },
+    { "seed": 6, "evolved": 3.22, "founders": 4.17 },
+    { "seed": 7, "evolved": 6.39, "founders": 10.37 },
+    { "seed": 8, "evolved": 47.84, "founders": 42.06 }
+  ]
+}

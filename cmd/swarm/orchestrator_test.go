@@ -15,8 +15,8 @@ import (
 
 func TestEpochCadence_DefaultAndOverride(t *testing.T) {
 	t.Setenv("EPOCH_INTERVAL", "")
-	if got := epochCadence(); got != time.Hour {
-		t.Errorf("default = %v, want 1h", got)
+	if got := epochCadence(); got != 24*time.Hour {
+		t.Errorf("default = %v, want 24h", got)
 	}
 	t.Setenv("EPOCH_INTERVAL", "30s")
 	if got := epochCadence(); got != 30*time.Second {
@@ -24,7 +24,7 @@ func TestEpochCadence_DefaultAndOverride(t *testing.T) {
 	}
 	// Invalid → fall back to default.
 	t.Setenv("EPOCH_INTERVAL", "not-a-duration")
-	if got := epochCadence(); got != time.Hour {
+	if got := epochCadence(); got != 24*time.Hour {
 		t.Errorf("invalid override should fall back: %v", got)
 	}
 }
@@ -74,48 +74,45 @@ func (f *fakeEpochPool) QueryRow(_ context.Context, _ string, _ ...any) pgx.Row 
 	return fakeRow{id: f.nextID, err: f.scanErr}
 }
 
-func TestSeedEpochRow_HappyPath(t *testing.T) {
-	pool := &fakeEpochPool{nextID: "epoch-uuid-1"}
-	id, err := seedEpochRow(context.Background(), pool)
-	if err != nil {
-		t.Fatal(err)
+func TestClaimEpoch(t *testing.T) {
+	ctx := context.Background()
+	if id, err := claimEpoch(ctx, &fakeEpochPool{nextID: "epoch-1"}, time.Hour); err != nil || id != "epoch-1" {
+		t.Errorf("due: id=%q err=%v", id, err)
 	}
-	if id != "epoch-uuid-1" {
-		t.Errorf("id = %q", id)
+	if _, err := claimEpoch(ctx, &fakeEpochPool{scanErr: pgx.ErrNoRows}, time.Hour); !errors.Is(err, errNotDue) {
+		t.Errorf("no row back means not due, got %v", err)
 	}
-}
-
-func TestSeedEpochRow_PropagatesScanError(t *testing.T) {
-	pool := &fakeEpochPool{scanErr: errors.New("rpc died")}
-	if _, err := seedEpochRow(context.Background(), pool); err == nil {
-		t.Error("expected scan error to propagate")
+	if _, err := claimEpoch(ctx, &fakeEpochPool{scanErr: errors.New("db down")}, time.Hour); err == nil || errors.Is(err, errNotDue) {
+		t.Errorf("real errors must surface, got %v", err)
 	}
 }
 
-func TestRunEpochCron_FiresOnBootAndOnTick(t *testing.T) {
-	pool := &fakeEpochPool{nextID: "epoch-1"}
-	orch, err := orchestrator.NewRootOrchestrator(orchestrator.RootOrchestratorConfig{
-		Store:     noopStore{},
-		Lifecycle: noopLifecycle{},
-		Breaker:   breakerAdapter{},
-		Bus:       noopBus{},
-		LLM:       noopLLM{},
-	})
-	if err != nil {
-		t.Fatal(err)
+func TestEpochScheduler_RunsOnlyClaimedEpochs(t *testing.T) {
+	for _, c := range []struct {
+		pool *fakeEpochPool
+		want int
+	}{
+		{&fakeEpochPool{nextID: "epoch-1"}, 1},
+		{&fakeEpochPool{scanErr: pgx.ErrNoRows}, 0},
+	} {
+		ran := 0
+		s := &epochScheduler{pool: c.pool, log: zap.NewNop(), cadence: time.Hour,
+			run: func(_ context.Context, id string) error { ran++; return nil }}
+		s.runIfDue(context.Background())
+		if ran != c.want {
+			t.Errorf("ran %d epochs, want %d", ran, c.want)
+		}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		_ = runEpochCron(ctx, zap.NewNop(), pool, orch, 50*time.Millisecond)
-		close(done)
-	}()
-	// Wait long enough for at least one boot run + one tick.
-	time.Sleep(200 * time.Millisecond)
-	cancel()
-	<-done
-	if got := pool.calls.Load(); got < 2 {
-		t.Errorf("expected ≥2 epoch runs (boot + tick), got %d", got)
+}
+
+func TestFoundersNeeded_FillsEmptiestNichesFirst(t *testing.T) {
+	a, b, c := founderNiche{"momentum", "solana"}, founderNiche{"momentum", "base"}, founderNiche{"cross_chain_yield", "base"}
+	got := foundersNeeded([]founderNiche{a, a, b}, []founderNiche{a, b, c}, 5)
+	if len(got) != 2 || got[0] != c || got[1] != b {
+		t.Errorf("got %v", got)
+	}
+	if got := foundersNeeded([]founderNiche{a, a, b}, []founderNiche{a, b, c}, 3); len(got) != 0 {
+		t.Errorf("at the minimum no founders are needed, got %v", got)
 	}
 }
 

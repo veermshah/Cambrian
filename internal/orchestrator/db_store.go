@@ -1,3 +1,5 @@
+//go:build !js
+
 package orchestrator
 
 import (
@@ -62,9 +64,9 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
 
 	// Snapshots + genomes — one pass over agents.
 	//
-	// The two LATERAL joins pull the reproduction inputs: the latest
-	// ledger row (window net profit + LLM spend) and lifetime counts of
-	// profitable epochs / materialized children.
+	// The LATERAL joins pull the reproduction inputs: net profit and LLM
+	// spend over the last five ledger rows (the simulator's window), and
+	// lifetime counts of profitable epochs and materialized children.
 	const agentsQ = `
         SELECT a.id, a.name, a.status, a.node_class, a.chain, a.task_type,
                COALESCE(a.current_balance, 0),
@@ -84,16 +86,22 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
                COALESCE(l.llm_cost_usd, 0),
                COALESCE(h.profitable_epochs, 0),
                COALESCE(k.children, 0),
-               COALESCE(cl.wins, 0), COALESCE(cl.losses, 0)
+               COALESCE(cl.wins, 0), COALESCE(cl.losses, 0),
+               COALESCE(h.epochs, 0), COALESCE(h.llm_cost, 0)
         FROM agents a
         LEFT JOIN LATERAL (
-            SELECT realized_net_profit_usd, llm_cost_usd
-            FROM agent_ledgers WHERE agent_id = a.id
-            ORDER BY created_at DESC LIMIT 1
+            SELECT SUM(w.realized_net_profit_usd) AS realized_net_profit_usd,
+                   SUM(w.llm_cost_usd) AS llm_cost_usd
+            FROM (
+                SELECT realized_net_profit_usd, llm_cost_usd
+                FROM agent_ledgers WHERE agent_id = a.id
+                ORDER BY created_at DESC LIMIT 5
+            ) w
         ) l ON true
         LEFT JOIN LATERAL (
-            SELECT COUNT(*) AS profitable_epochs
-            FROM agent_ledgers WHERE agent_id = a.id AND realized_net_profit_usd > 0
+            SELECT COUNT(*) FILTER (WHERE realized_net_profit_usd > 0) AS profitable_epochs,
+                   COUNT(*) AS epochs, SUM(llm_cost_usd) AS llm_cost
+            FROM agent_ledgers WHERE agent_id = a.id
         ) h ON true
         LEFT JOIN LATERAL (
             SELECT COUNT(*) AS children FROM agents c WHERE c.parent_id = a.id
@@ -109,6 +117,9 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
             FROM agent_ledgers cl_l WHERE cl_l.agent_id IN (SELECT id FROM clade)
         ) cl ON true
         WHERE a.status IN ('active', 'paused')
+          -- The treasury rows are capital pools with no balance of their own;
+          -- the lifecycle policy would kill them.
+          AND a.name NOT LIKE 'root\_treasury\_%'
     `
 	rows, err := s.pool.Query(ctx, agentsQ)
 	if err != nil {
@@ -139,6 +150,7 @@ func (s *PostgresEpochStore) LoadEpochState(ctx context.Context, epochID string)
 			&snap.NetProfitWindowUSD, &snap.LLMCostWindowUSD,
 			&snap.ProfitableEpochs, &snap.ChildrenCount,
 			&snap.CladeProfitableEpochs, &snap.CladeLosingEpochs,
+			&snap.EpochsLived, &snap.LLMCostLifetimeUSD,
 		); err != nil {
 			return state, fmt.Errorf("scan agent snapshot: %w", err)
 		}
@@ -530,14 +542,16 @@ func (s *PostgresEpochStore) PersistPostmortem(ctx context.Context, p Postmortem
             $10, $11, $12
         )
     `
-	// lifespan_epochs isn't carried on PostmortemResult; we'd need a
-	// separate query to count epochs the agent appeared in. For now,
-	// 0 is a safe placeholder (the schema is NOT NULL but accepts 0).
-	const lifespanEpochs = 0
+	var lifespanEpochs int
+	var llmCost float64
+	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*), COALESCE(SUM(llm_cost_usd), 0) FROM agent_ledgers WHERE agent_id = $1`, agentID).
+		Scan(&lifespanEpochs, &llmCost); err != nil {
+		return fmt.Errorf("orchestrator: count lifespan: %w", err)
+	}
 	_, err = s.pool.Exec(ctx, q,
 		agentID, name,
 		lifespanEpochs, trades, pnl,
-		p.CostUSD,
+		llmCost,
 		// jsonb values go back as strings: in QueryExecModeExec pgx would
 		// encode []byte as a bytea hex literal, which jsonb rejects.
 		string(strategyConfig), prompt, string(banditState),
@@ -551,65 +565,69 @@ func (s *PostgresEpochStore) PersistPostmortem(ctx context.Context, p Postmortem
 
 // LogEpoch writes the per-epoch summary to epochs. The chunk 21
 // orchestrator inserts a fresh row at epoch start; this method updates
-// the same row with the final counts and the breaker flag.
+// the same row with the final counts and the breaker flag. total_pnl is
+// what the epoch itself earned, treasury_balance what the living hold.
 func (s *PostgresEpochStore) LogEpoch(ctx context.Context, r EpochResult) error {
 	if r.EpochID == "" {
 		return errors.New("orchestrator: LogEpoch requires epoch_id")
 	}
-	// Derive counts from the result struct.
-	var killed, paused, resumed int
+	var killed, spawned, crossovers int
 	for _, a := range r.LifecycleActions {
-		switch a.Kind {
-		case ActionKill:
+		if a.Kind == ActionKill {
 			killed++
-		case ActionPause:
-			paused++
-		case ActionResume:
-			resumed++
 		}
 	}
-	var approved int
 	for _, d := range r.OffspringDecisions {
-		if d.Outcome == OffspringApproved || d.Outcome == OffspringMaterialized {
-			approved++
+		if d.Outcome == OffspringMaterialized {
+			spawned++
+			if d.Method == EvolutionCrossover {
+				crossovers++
+			}
 		}
+	}
+	var net, llmCost float64
+	for _, l := range r.Ledgers {
+		net += l.RealizedNetProfit
+		llmCost += l.LLMCost
 	}
 
 	const q = `
         INSERT INTO epochs (
             id, epoch_number, started_at, ended_at,
-            total_agents, agents_killed, agents_promoted,
-            agents_spawned,
-            treasury_balance, total_pnl,
+            total_agents, funded_agents, shadow_agents,
+            agents_killed, agents_promoted, agents_spawned, crossovers_performed,
+            treasury_balance, total_pnl, total_llm_cost_usd, monthly_spend_to_date_usd,
             circuit_breaker_triggered
         )
-        VALUES (
-            $1,
-            (SELECT COALESCE(MAX(epoch_number), 0) + 1 FROM epochs),
-            $2, $3,
-            $4, $5, $6,
-            $7,
-            0, 0,
-            $8
-        )
+        SELECT $1::uuid, (SELECT COALESCE(MAX(epoch_number), 0) + 1 FROM epochs), $2, $2,
+               COUNT(*) FILTER (WHERE status <> 'dead'),
+               COUNT(*) FILTER (WHERE status <> 'dead' AND node_class = 'funded'),
+               COUNT(*) FILTER (WHERE status <> 'dead' AND node_class = 'shadow'),
+               $3, $4, $5, $6,
+               COALESCE(SUM(current_balance) FILTER (WHERE status <> 'dead'), 0),
+               $7, $8,
+               COALESCE((SELECT usd FROM llm_spend WHERE month = date_trunc('month', now() AT TIME ZONE 'UTC')::date), 0),
+               $9
+        FROM agents WHERE name NOT LIKE 'root\_treasury\_%'
         ON CONFLICT (id) DO UPDATE SET
             ended_at = EXCLUDED.ended_at,
+            total_agents = EXCLUDED.total_agents,
+            funded_agents = EXCLUDED.funded_agents,
+            shadow_agents = EXCLUDED.shadow_agents,
             agents_killed = EXCLUDED.agents_killed,
             agents_promoted = EXCLUDED.agents_promoted,
             agents_spawned = EXCLUDED.agents_spawned,
+            crossovers_performed = EXCLUDED.crossovers_performed,
+            treasury_balance = EXCLUDED.treasury_balance,
+            total_pnl = EXCLUDED.total_pnl,
+            total_llm_cost_usd = EXCLUDED.total_llm_cost_usd,
+            monthly_spend_to_date_usd = EXCLUDED.monthly_spend_to_date_usd,
             circuit_breaker_triggered = EXCLUDED.circuit_breaker_triggered
     `
-	startedAt := r.EndedAt.Add(-1 * time.Minute)        // placeholder; parent loop owns started_at
-	totalAgents := killed + paused + resumed + approved // best-effort; the loop carries the precise count
-	// _ used vars
-	_ = paused
-	_ = resumed
 	_, err := s.pool.Exec(ctx, q,
-		r.EpochID,
-		startedAt, r.EndedAt,
-		totalAgents, killed, 0,
-		approved,
-		r.BreakerTripped,
+		r.EpochID, r.EndedAt,
+		killed, len(r.Promoted), spawned, crossovers,
+		net, llmCost, r.BreakerTripped,
 	)
 	if err != nil {
 		return fmt.Errorf("orchestrator: log epoch: %w", err)

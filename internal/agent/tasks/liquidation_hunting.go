@@ -42,6 +42,9 @@ type LiquidationHunting struct {
 	mu sync.Mutex
 
 	freeCapital float64
+	// earnedUSD is the bonus money collected so far. It is kept apart from
+	// freeCapital so earnings never change position sizing.
+	earnedUSD float64
 
 	lastCheck time.Time
 
@@ -154,6 +157,7 @@ func (l *LiquidationHunting) RunTick(ctx context.Context) ([]Trade, error) {
 				// professional bots, so the paper trade books only
 				// paperCaptureShare of the bonus.
 				l.dailyCount++
+				l.earnedUSD += estProfit * paperCaptureShare
 				out = append(out, Trade{
 					Chain:        pos.Chain,
 					TradeType:    "liquidation",
@@ -183,6 +187,7 @@ func (l *LiquidationHunting) RunTick(ctx context.Context) ([]Trade, error) {
 			l.dailyCount++
 			l.dailySuccess++
 			l.totalSuccess++
+			l.earnedUSD += estProfit
 
 			// PnL is the seized bonus; gas / fees are charged separately
 			// by the chain layer via TxResult.FeePaidUSD when those costs

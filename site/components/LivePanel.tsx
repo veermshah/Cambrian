@@ -1,332 +1,215 @@
 "use client";
 
-// Optional live panel fed by the running swarm's public endpoint
-// (internal/api/public.go). Only active when NEXT_PUBLIC_LIVE_FEED_URL is set
-// at build time; otherwise it renders nothing and makes no network calls.
-// Everything from the feed is untrusted: it is validated field by field and
-// rendered as React text, never as HTML.
+// The live swarm: agents trading on real prices with pretend money.
+// "strip" is the one-line version on the front page.
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CHAIN_LABEL, TASK_LABEL, fmtUsd, modelLabel } from "@/lib/derive";
-import type { ChainName, TaskType } from "@/lib/run-bundle";
+import Phylogeny from "./Phylogeny";
+import Specimen from "./Specimen";
+import { CHAIN_LABEL, fmtUsd } from "@/lib/derive";
+import { bodyOf } from "@/lib/genes";
+import { LIVE_FEED_URL, liveTree, useLive, type LiveAgent, type LiveFeed, type LiveState } from "@/lib/live";
+import { PLAIN, causeInWords, tradeInWords } from "@/lib/plain";
 
-export const LIVE_FEED_URL = process.env.NEXT_PUBLIC_LIVE_FEED_URL ?? "";
-const POLL_MS = 30_000;
-const TIMEOUT_MS = 15_000;
-// The swarm runs on a free host that sleeps when idle and takes about a
-// minute to wake, so the first request gets a longer leash.
-const WAKE_TIMEOUT_MS = 90_000;
-const SLOW_MS = 6_000;
-
-interface LiveRow {
-  id: string;
-  name: string;
-  task: string;
-  chain: string;
-  model: string;
-  nodeClass: string;
-  status: string;
-  generation: number;
-  net: number;
-  trades: number;
-}
-interface LiveDeath {
-  name: string;
-  lifespan: number | null;
-  net: number | null;
-  category: string;
-  lesson: string;
-  at: string | null;
-}
-interface LiveFeed {
-  network: string;
-  paperOnly: boolean;
-  updatedAt: string | null;
-  totals: { agents: number; alive: number; dead: number; funded: number; shadow: number; net: number; llmMonth: number };
-  leaderboard: LiveRow[];
-  deaths: LiveDeath[];
-  equity: { at: number; usd: number }[];
+function useNow(ms: number): number {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
 }
 
-const str = (v: unknown, max = 200): string => (typeof v === "string" ? v.slice(0, max) : "");
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const time = (v: unknown): string | null => {
-  const s = str(v, 64);
-  return s && !Number.isNaN(Date.parse(s)) ? s : null;
-};
-
-function parseFeed(raw: unknown): LiveFeed | null {
-  const r = obj(raw);
-  const network = str(r.network, 40);
-  if (!network) return null;
-  const t = obj(r.totals);
-  return {
-    network,
-    paperOnly: r.paper_only === true,
-    updatedAt: time(r.updated_at),
-    totals: {
-      agents: num(t.agents) ?? 0,
-      alive: num(t.alive) ?? 0,
-      dead: num(t.dead) ?? 0,
-      funded: num(t.funded) ?? 0,
-      shadow: num(t.shadow) ?? 0,
-      net: num(t.net_pnl_usd) ?? 0,
-      llmMonth: num(t.llm_spend_month_usd) ?? 0,
-    },
-    leaderboard: arr(r.leaderboard)
-      .slice(0, 10)
-      .map((x) => {
-        const o = obj(x);
-        return {
-          id: str(o.id, 80),
-          name: str(o.name, 80) || "unnamed agent",
-          task: str(o.task_type, 40),
-          chain: str(o.chain, 20),
-          model: str(o.model, 60),
-          nodeClass: str(o.node_class, 20),
-          status: str(o.status, 20),
-          generation: num(o.generation) ?? 0,
-          net: num(o.net_pnl_usd) ?? 0,
-          trades: num(o.total_trades) ?? 0,
-        };
-      }),
-    deaths: arr(r.recent_deaths).map((x) => {
-      const o = obj(x);
-      return {
-        name: str(o.agent_name, 80) || "unnamed agent",
-        lifespan: num(o.lifespan_epochs),
-        net: num(o.net_pnl_usd),
-        category: str(o.category, 40),
-        lesson: str(o.lesson, 400),
-        at: time(o.at),
-      };
-    }),
-    equity: arr(r.equity_curve)
-      .map((x) => {
-        const o = obj(x);
-        const at = time(o.at);
-        const usd = num(o.equity_usd);
-        return at && usd !== null ? { at: Date.parse(at), usd } : null;
-      })
-      .filter((p): p is { at: number; usd: number } => p !== null)
-      .sort((a, b) => a.at - b.at),
-  };
-}
-
-export function networkLabel(network: string, paperOnly: boolean): string {
-  if (network === "mainnet-readonly") return "Live on mainnet prices, paper trades only";
-  if (network === "devnet") return paperOnly ? "Live on devnet, paper trades only" : "Live on devnet";
-  return paperOnly ? `Live feed (${network}), paper trades only` : `Live feed (${network})`;
-}
-
-function ago(iso: string | null, now: number): string {
-  if (!iso) return "at an unknown time";
-  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (s < 45) return "just now";
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
+function span(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 1) return "less than a minute";
+  if (m < 60) return `${m} minute${m === 1 ? "" : "s"}`;
   const h = Math.round(m / 60);
-  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
-  const d = Math.round(h / 24);
-  return `${d} days ago`;
+  if (h < 48) return `${h} hour${h === 1 ? "" : "s"}`;
+  return `${Math.round(h / 24)} days`;
+}
+const ago = (iso: string | null, now: number) => (iso && now ? `${span(Math.max(0, now - Date.parse(iso)))} ago` : "earlier");
+
+/** When the next day is settled. While the host sleeps a due epoch waits for it to wake. */
+function nextEpoch(feed: LiveFeed, now: number): string {
+  if (!feed.nextEpochAt || !now) return "soon";
+  const left = Date.parse(feed.nextEpochAt) - now;
+  return left > 0 ? `in ${span(left)}` : "within minutes of the swarm waking";
 }
 
-const label = <K extends string>(map: Record<K, string>, k: string): string => (k in map ? map[k as K] : k.replace(/_/g, " "));
+const living = (f: LiveFeed) => f.agents.filter((a) => a.status !== "dead");
+const everyone = (f: LiveFeed) => ({ alive: living(f).length, born: f.agents.filter((a) => a.parent).length, dead: f.agents.length - living(f).length });
 
-function Sparkline({ points }: { points: { at: number; usd: number }[] }) {
-  if (points.length < 2) return null;
-  const W = 320, H = 70, pad = 4;
-  const t0 = points[0].at, t1 = points[points.length - 1].at;
-  const lo = Math.min(...points.map((p) => p.usd)), hi = Math.max(...points.map((p) => p.usd));
-  const x = (t: number) => pad + ((t - t0) / (t1 - t0 || 1)) * (W - 2 * pad);
-  const y = (v: number) => H - pad - ((v - lo) / (hi - lo || 1)) * (H - 2 * pad);
-  const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.at).toFixed(1)} ${y(p.usd).toFixed(1)}`).join(" ");
-  const first = points[0].usd, last = points[points.length - 1].usd;
+function Status({ state, now }: { state: LiveState; now: number }) {
+  const feed = "feed" in state ? state.feed : null;
+  const on = state.kind === "ok";
   return (
-    <svg className="live-spark" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Swarm equity went from ${fmtUsd(first)} to ${fmtUsd(last)}`}>
-      <path d={d} fill="none" stroke={last >= first ? "var(--lagoon)" : "var(--amber)"} strokeWidth={2} />
-    </svg>
+    <p className="live-status" aria-live="polite">
+      <span className={`live-dot${on ? " is-on" : ""}`} aria-hidden="true" />
+      {on
+        ? "Live. Read a moment ago and refreshed every 30 seconds."
+        : state.kind === "offline"
+          ? feed
+            ? `The swarm is asleep or unreachable. This is how it stood ${ago(feed.updatedAt, now)}.`
+            : "The swarm is asleep or unreachable. This page keeps trying."
+          : feed
+            ? `Waking the swarm, which takes about a minute. This is how it stood ${ago(feed.updatedAt, now)}.`
+            : "Waking the swarm. It lives on a free host that sleeps when nobody is looking, so this can take a minute."}
+    </p>
   );
 }
 
-type State = { kind: "loading" } | { kind: "ok"; feed: LiveFeed } | { kind: "offline"; last: LiveFeed | null };
-
-export default function LivePanel({ full = false }: { full?: boolean }) {
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [now, setNow] = useState(() => Date.now());
-  const [slow, setSlow] = useState(false);
-
-  useEffect(() => {
-    if (!LIVE_FEED_URL) return;
-    let alive = true;
-    let ctrl: AbortController | null = null;
-    let inFlight = false;
-    let everOk = false;
-    const slowTimer = setTimeout(() => alive && setSlow(true), SLOW_MS);
-    const load = async () => {
-      if (document.visibilityState === "hidden" || inFlight) return;
-      inFlight = true;
-      ctrl = new AbortController();
-      const timeout = setTimeout(() => ctrl?.abort(), everOk ? TIMEOUT_MS : WAKE_TIMEOUT_MS);
-      try {
-        const res = await fetch(LIVE_FEED_URL, { signal: ctrl.signal, cache: "no-store", credentials: "omit" });
-        if (!res.ok) throw new Error(String(res.status));
-        const feed = parseFeed(await res.json());
-        if (!feed) throw new Error("bad feed");
-        everOk = true;
-        if (alive) setState({ kind: "ok", feed });
-      } catch {
-        if (alive) setState((s) => ({ kind: "offline", last: s.kind === "ok" ? s.feed : s.kind === "offline" ? s.last : null }));
-      } finally {
-        inFlight = false;
-        clearTimeout(timeout);
-        if (alive) setNow(Date.now());
-      }
-    };
-    load();
-    const poll = setInterval(load, POLL_MS);
-    const tick = setInterval(() => setNow(Date.now()), 15_000);
-    const onVisible = () => document.visibilityState === "visible" && load();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      alive = false;
-      ctrl?.abort();
-      clearTimeout(slowTimer);
-      clearInterval(poll);
-      clearInterval(tick);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, []);
-
+export function LiveStrip() {
+  const state = useLive();
+  const now = useNow(30_000);
   if (!LIVE_FEED_URL) return null;
-
-  const feed = state.kind === "ok" ? state.feed : state.kind === "offline" ? state.last : null;
-  const death = feed?.deaths.slice().sort((a, b) => (b.at ? Date.parse(b.at) : 0) - (a.at ? Date.parse(a.at) : 0))[0];
-
+  const feed = "feed" in state ? state.feed : null;
+  const n = feed && everyone(feed);
+  const last = feed?.trades[0];
   return (
-    <section className={`wrap section live${full ? " live-full" : ""}`} aria-labelledby="live-title">
-      <div className="live-head">
-        {full ? (
-          <h1 id="live-title">
-            <span className={`live-dot${state.kind === "ok" ? " is-on" : ""}`} aria-hidden="true" />
-            Live now
-          </h1>
-        ) : (
-          <h2 id="live-title">
-            <span className={`live-dot${state.kind === "ok" ? " is-on" : ""}`} aria-hidden="true" />
-            Live now
-          </h2>
-        )}
-        {feed && (
-          <ul className="badges">
-            <li className="badge badge-live">{networkLabel(feed.network, feed.paperOnly)}</li>
-          </ul>
-        )}
-        <p className="live-status" aria-live="polite">
-          {state.kind === "loading" &&
-            (slow
-              ? "Waking the live swarm. It runs on a free host that sleeps when idle, so this can take a minute."
-              : "Connecting to the live swarm")}
-          {state.kind === "ok" && `Updated ${ago(feed?.updatedAt ?? null, now)}`}
-          {state.kind === "offline" &&
-            (feed ? `Live swarm offline. Showing the last update, from ${ago(feed.updatedAt, now)}.` : "Live swarm offline. It will be checked again shortly.")}
+    <section className="wrap live-strip" aria-label="The live swarm">
+      <h2>
+        <Link href="/live/">Alive right now</Link>
+      </h2>
+      {feed && n ? (
+        <p>
+          <strong>{n.alive} agents</strong> are trading on real prices with pretend money.
+          {n.born > 0 && ` ${n.born} ${n.born === 1 ? "was" : "were"} born here.`}
+          {n.dead > 0 && ` ${n.dead} ${n.dead === 1 ? "has" : "have"} died.`}
+          {last && ` ${last.name} ${tradeInWords(last.kind, fmtUsd(last.usd, { digits: 0 }), last.pair, last.venue)} ${ago(last.at, now)}.`} The next
+          day of reckoning is {nextEpoch(feed, now)}.
         </p>
-      </div>
-      {feed && (
+      ) : (
+        <Status state={state} now={now} />
+      )}
+      <Link href="/live/" className="btn btn-quiet">
+        Visit the live swarm
+      </Link>
+    </section>
+  );
+}
+
+function AgentCard({ a, feed, now }: { a: LiveAgent; feed: LiveFeed; now: number }) {
+  const parent = a.parent && feed.agents.find((x) => x.id === a.parent);
+  const dead = a.status === "dead";
+  return (
+    <li className={`card${dead ? " is-dead" : ""}`} id={a.id}>
+      <Specimen {...bodyOf({ id: a.id, task_type: a.task, chain: a.chain })} dead={dead} className="card-animal" />
+      <h3>
+        {dead && <span aria-label="dead">† </span>}
+        {a.name}
+      </h3>
+      <p>
+        {PLAIN[a.task].title} on {CHAIN_LABEL[a.chain]}
+      </p>
+      <p className={a.net < 0 ? "neg" : "pos"}>{fmtUsd(a.net, { sign: true })} since it began</p>
+      <p className="dim">
+        {dead
+          ? `Died ${ago(a.died, now)}: ${causeInWords(a.cause)}.`
+          : parent
+            ? `Child of ${parent.name}, ${span(now ? now - Date.parse(a.born) : 0)} old.`
+            : `A founder.`}
+        {!dead && (a.funded ? " Old enough to breed." : " Still proving itself.")}
+      </p>
+    </li>
+  );
+}
+
+export default function LivePanel() {
+  const state = useLive();
+  const now = useNow(15_000);
+  if (!LIVE_FEED_URL) return <p className="wrap section">The live swarm is not connected to this copy of the site.</p>;
+  const feed = "feed" in state ? state.feed : null;
+  const n = feed && everyone(feed);
+  const agents = feed ? [...feed.agents].sort((a, b) => Number(a.status === "dead") - Number(b.status === "dead") || b.net - a.net) : [];
+  const last = feed?.epochs[feed.epochs.length - 1];
+  return (
+    <div className="wrap section live">
+      <h1>The live swarm</h1>
+      <p className="lede">
+        These agents read real prices on Solana and Base and record the trades they would have made
+        {feed?.notional ? ` with ${fmtUsd(feed.notional, { digits: 0 })} each` : ""}. The money is pretend, and the
+        program cannot send a real transaction.
+      </p>
+      <Status state={state} now={now} />
+      {!feed && (
+        <p className="empty">
+          While you wait, <Link href="/grow/">grow a swarm of your own</Link> in this browser, or read about{" "}
+          <Link href="/#day-title">how a day goes</Link>.
+        </p>
+      )}
+      {feed && n && (
         <>
-          <dl className="ledger compact live-totals">
-            <div>
-              <dt>alive</dt>
-              <dd>
-                {feed.totals.alive}
-                <span className="of"> of {feed.totals.agents}</span>
-              </dd>
-            </div>
-            <div>
-              <dt>died</dt>
-              <dd>{feed.totals.dead}</dd>
-            </div>
-            <div>
-              <dt>funded and shadow agents</dt>
-              <dd>
-                {feed.totals.funded}
-                <span className="of"> and {feed.totals.shadow}</span>
-              </dd>
-            </div>
-            <div>
-              <dt>net P&amp;L{feed.paperOnly ? " (paper)" : ""}</dt>
-              <dd className={feed.totals.net >= 0 ? "pos" : "neg"}>{fmtUsd(feed.totals.net, { sign: true })}</dd>
-            </div>
-            <div>
-              <dt>LLM spend this month</dt>
-              <dd>{fmtUsd(feed.totals.llmMonth)}</dd>
-            </div>
+          <dl className="ledger live-totals">
+            <div><dt>alive</dt><dd>{n.alive}</dd></div>
+            <div><dt>born here</dt><dd>{n.born}</dd></div>
+            <div><dt>died</dt><dd>{n.dead}</dd></div>
+            <div><dt>days settled</dt><dd>{last?.n ?? 0}</dd></div>
+            <div><dt>profit of the whole swarm, pretend</dt><dd className={feed.net < 0 ? "neg" : "pos"}>{fmtUsd(feed.net, { sign: true })}</dd></div>
           </dl>
-          <div className="live-grid">
-            <div className="table-scroll">
-              <table className="table">
-                <caption className="visually-hidden">Top {feed.leaderboard.length} live agents by net P&amp;L</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className="rank">#</th>
-                    <th scope="col">Agent</th>
-                    <th scope="col" className="num">Net P&amp;L</th>
-                    <th scope="col" className="num">Trades</th>
-                    <th scope="col">Niche</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {feed.leaderboard.map((r, i) => (
-                    <tr key={r.id || i} className={r.status === "dead" ? "row-dead" : undefined}>
-                      <td className="rank">{i + 1}</td>
-                      <th scope="row">
-                        <span className="live-name">{r.name}</span>
-                        {r.nodeClass && <span className="pill">{r.nodeClass}</span>}
-                        {r.status && r.status !== "active" && <span className="pill">{r.status}</span>}
-                      </th>
-                      <td className={`num ${r.net >= 0 ? "pos" : "neg"}`}>{fmtUsd(r.net, { sign: true })}</td>
-                      <td className="num">{r.trades}</td>
-                      <td className="niche">
-                        {label(TASK_LABEL as Record<TaskType, string>, r.task)}, {label(CHAIN_LABEL as Record<ChainName, string>, r.chain)},{" "}
-                        {modelLabel(r.model)}
-                      </td>
-                    </tr>
+          <p className="live-next">
+            Once a day the books close: losers die, and an agent that has done well may have a child. The next one is due{" "}
+            <strong>{nextEpoch(feed, now)}</strong>.{" "}
+            {feed.claude.strategists
+              ? `Claude advises each agent${feed.claude.reviews ? " and reviews each newborn" : ""}, which has cost ${fmtUsd(feed.llmMonth)} this month.`
+              : "No Claude key is connected at the moment, so the agents trade on their built-in rules, and the two checks that need Claude are skipped."}
+          </p>
+
+          <h2>Family tree</h2>
+          {feed.epochs.length >= 2 ? (
+            <Phylogeny key={feed.epochs.length} data={liveTree(feed)} base="" scale={1} unit="Day" onPick={(id) => document.getElementById(id)?.scrollIntoView({ block: "center" })} />
+          ) : (
+            <p className="empty">
+              {feed.epochs.length === 0
+                ? `The first day has not closed yet, so every agent here is a founder. The tree begins ${nextEpoch(feed, now)}.`
+                : "One day has closed so far. The tree appears after the second."}
+            </p>
+          )}
+
+          <h2>Every agent</h2>
+          <ul className="cards">
+            {agents.map((a) => <AgentCard key={a.id} a={a} feed={feed} now={now} />)}
+          </ul>
+
+          <div className="split">
+            <section aria-labelledby="trades-title">
+              <h2 id="trades-title">Latest pretend trades</h2>
+              {feed.trades.length ? (
+                <ol className="diary">
+                  {feed.trades.map((t, i) => (
+                    <li key={i}>
+                      <span>
+                        <i>{t.name}</i> {tradeInWords(t.kind, fmtUsd(t.usd, { digits: 0 }), t.pair, t.venue)}
+                        {t.pnl !== 0 && <span className={t.pnl < 0 ? "neg" : "pos"}>, {t.pnl < 0 ? "losing" : "making"} {fmtUsd(Math.abs(t.pnl))}</span>}
+                      </span>
+                      <time dateTime={t.at} className="dim">{ago(t.at, now)}</time>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
-            <div>
-              {feed.equity.length > 1 && (
-                <figure className="mini">
-                  <figcaption className="mini-title">
-                    Swarm equity<span className="dim"> {feed.paperOnly ? "paper, " : ""}since the feed started</span>
-                  </figcaption>
-                  <Sparkline points={feed.equity} />
-                </figure>
+                </ol>
+              ) : (
+                <p className="empty">No trades yet.</p>
               )}
-              {death && (
-                <article className="obit">
-                  <p className="obit-head">
-                    <span className="dagger big" aria-hidden="true">†</span> <span className="live-name">{death.name}</span>
-                    <span className="dim">
-                      , died {ago(death.at, now)}
-                      {death.lifespan !== null ? ` after ${death.lifespan} epoch${death.lifespan === 1 ? "" : "s"}` : ""}
-                      {death.net !== null ? `, ${fmtUsd(death.net, { sign: true })}` : ""}
-                    </span>
-                  </p>
-                  {death.lesson && (
-                    <p className="lesson">
-                      <span className="dim">Lesson{death.category ? ` (${death.category.replace(/_/g, " ")})` : ""}:</span> {death.lesson}
-                    </p>
-                  )}
-                </article>
+            </section>
+            <section aria-labelledby="deaths-title">
+              <h2 id="deaths-title">Lessons from the dead</h2>
+              {feed.deaths.length ? (
+                <ul className="diary">
+                  {feed.deaths.map((d, i) => (
+                    <li key={i}>
+                      <span><i>† {d.name}</i>{d.net !== null && <span className="neg"> ({fmtUsd(d.net, { sign: true })})</span>}. {d.lesson}</span>
+                      <time dateTime={d.at ?? undefined} className="dim">{ago(d.at, now)}</time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="empty">Nobody has died yet. An agent dies after losing money several days in a row.</p>
               )}
-            </div>
+            </section>
           </div>
         </>
       )}
-    </section>
+    </div>
   );
 }

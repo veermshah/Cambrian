@@ -55,6 +55,7 @@ type SwarmRuntime struct {
 	heartbeatInterval  time.Duration
 	strategistInterval time.Duration
 	breaker            *CircuitBreaker
+	paperNotional      float64
 }
 
 // runnerHandle is the per-agent tuple the swarm tracks. cancel stops the
@@ -81,6 +82,10 @@ type SwarmConfig struct {
 	// tripped breaker (kill switch, loss stop, market crash) halts all
 	// trading without stopping the process.
 	Breaker *CircuitBreaker
+	// PaperNotionalUSD, when positive, is what every agent trades with,
+	// whatever its row says. Paper networks set it so agents compete on
+	// equal money and results are not lost in fractions of a cent.
+	PaperNotionalUSD float64
 }
 
 // NewSwarm builds an unstarted SwarmRuntime. Run starts the lifecycle
@@ -105,6 +110,7 @@ func NewSwarm(cfg SwarmConfig) (*SwarmRuntime, error) {
 	return &SwarmRuntime{
 		store:              cfg.Store,
 		breaker:            cfg.Breaker,
+		paperNotional:      cfg.PaperNotionalUSD,
 		llms:               cfg.LLMs,
 		scheduler:          cfg.Scheduler,
 		bus:                cfg.Bus,
@@ -242,15 +248,26 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 	}
 	// Seed the task's working capital. Shadow nodes hold no real capital
 	// and paper-trade a notional amount instead.
+	capital := row.CapitalAllocated
+	if s.paperNotional > 0 {
+		capital = s.paperNotional
+	}
+	if capital <= 0 {
+		capital = PaperCapitalUSD
+	}
 	if seeder, ok := task.(tasks.CapitalSeeder); ok {
-		capital := row.CapitalAllocated
-		if capital <= 0 {
-			capital = PaperCapitalUSD
-		}
 		seeder.SeedFreeCapital(capital)
 	}
+	if p, ok := task.(tasks.Persistent); ok && len(row.TaskState) > 0 {
+		if err := p.RestoreState(row.TaskState); err != nil {
+			s.log.Warnw("swarm_restore_state_failed", "agent_id", row.ID, "error", err)
+		}
+	}
+	var firstThought time.Duration
 	client, err := s.llms.Get(row.StrategistModel)
-	if err != nil {
+	if err == nil {
+		firstThought = s.firstStrategistDelay(parent, row)
+	} else {
 		// Boot without a strategist rather than not at all: the fast
 		// loop trades, and each strategist cycle logs the reason.
 		s.log.Warnw("strategist_llm_unavailable", "agent_id", row.ID, "model", row.StrategistModel, "error", err)
@@ -267,6 +284,8 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 		StrategistIntervalSeconds: row.StrategistIntervalSeconds,
 		CapitalAllocation:         row.CapitalAllocated,
 	}
+	_ = json.Unmarshal(row.StrategyConfig, &genome.StrategyConfig)
+	_ = json.Unmarshal(row.LearnedRules, &genome.LearnedRules)
 	var bandit *agent.TickBandit
 	if len(row.BanditPolicies) > 0 {
 		var names []string
@@ -276,23 +295,30 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 	}
 
 	cfg := NodeRunnerConfig{
-		AgentID:            row.ID,
-		Genome:             genome,
-		Task:               task,
-		LLM:                client,
-		Bandit:             bandit,
-		Store:              s.store,
-		Scheduler:          s.scheduler,
-		Log:                s.log,
-		MonitorInterval:    s.monitorInterval,
-		StrategistInterval: s.strategistInterval,
-		HeartbeatInterval:  s.heartbeatInterval,
-		Clock:              s.clock,
-		Breaker:            s.breaker,
+		AgentID:              row.ID,
+		Genome:               genome,
+		Task:                 task,
+		LLM:                  client,
+		Bandit:               bandit,
+		Store:                s.store,
+		Scheduler:            s.scheduler,
+		Log:                  s.log,
+		MonitorInterval:      s.monitorInterval,
+		StrategistInterval:   s.strategistInterval,
+		HeartbeatInterval:    s.heartbeatInterval,
+		Clock:                s.clock,
+		Breaker:              s.breaker,
+		CapitalUSD:           capital,
+		FirstStrategistDelay: firstThought,
 	}
 	nr, err := NewNodeRunner(cfg)
 	if err != nil {
 		return fmt.Errorf("new runner: %w", err)
+	}
+
+	// Open the ledger (or refresh its mark) before the first tick.
+	if err := nr.SaveState(parent); err != nil {
+		s.log.Warnw("noderunner_save_state_failed", "agent_id", row.ID, "error", err)
 	}
 
 	s.mu.Lock()
@@ -320,7 +346,52 @@ func (s *SwarmRuntime) startFromRow(parent context.Context, row db.Agent) error 
 	return nil
 }
 
-// stop cancels a runner by id and waits briefly for the goroutine to
+// lastDecisionStore is the optional store surface that remembers when an
+// agent's strategist last ran.
+type lastDecisionStore interface {
+	LastStrategistAt(ctx context.Context, agentID string) (time.Time, error)
+}
+
+// firstStrategistDelay resumes the strategist's schedule across restarts:
+// the next cycle is due one interval after the last recorded one, and an
+// agent that has never thought gets its first cycle within minutes.
+func (s *SwarmRuntime) firstStrategistDelay(ctx context.Context, row db.Agent) time.Duration {
+	const soon = 2 * time.Minute
+	ls, ok := s.store.(lastDecisionStore)
+	if !ok {
+		return 0
+	}
+	last, err := ls.LastStrategistAt(ctx, row.ID)
+	if err != nil {
+		return 0
+	}
+	interval := time.Duration(row.StrategistIntervalSeconds) * time.Second
+	if d := last.Add(interval).Sub(s.clock.Now()); !last.IsZero() && d > soon {
+		return d
+	}
+	return soon
+}
+
+// SaveAll writes every running agent's state and heartbeat, so an epoch
+// settles on current marks.
+func (s *SwarmRuntime) SaveAll(ctx context.Context) {
+	s.mu.Lock()
+	runners := make(map[string]*NodeRunner, len(s.runners))
+	for id, h := range s.runners {
+		runners[id] = h.runner
+	}
+	s.mu.Unlock()
+	for id, r := range runners {
+		if err := r.SaveState(ctx); err != nil {
+			s.log.Warnw("noderunner_save_state_failed", "agent_id", id, "error", err)
+		}
+		if err := s.store.UpdateHeartbeat(ctx, id); err != nil {
+			s.log.Warnw("heartbeat_failed", "agent_id", id, "error", err)
+		}
+	}
+}
+
+// stop cancels a killed agent's runner by id and waits briefly for the goroutine to
 // exit so CloseAllPositions has a chance to flush.
 func (s *SwarmRuntime) stop(agentID string) {
 	s.mu.Lock()
@@ -332,6 +403,7 @@ func (s *SwarmRuntime) stop(agentID string) {
 	if !ok {
 		return
 	}
+	h.runner.MarkKilled()
 	h.cancel()
 	select {
 	case <-h.done:

@@ -1,3 +1,5 @@
+//go:build !js
+
 package chain
 
 import (
@@ -69,12 +71,16 @@ type aaveReservesResp struct {
 	} `json:"errors"`
 }
 
+// maxMorphoAPY drops markets whose quoted supply rate cannot be real
+// income: unlisted markets with dead oracles report 100% and up.
+const maxMorphoAPY = 0.60
+
 // Morpho renamed Market.uniqueKey to marketId (removed May 2026) and will
 // shut the GraphQL API down on Jan 29, 2027 in favour of its REST Read
 // API (api.morpho.org/v0/blue/...). Port this query before then.
 const morphoMarketsQuery = `
 query Markets($chainId: Int!) {
-  markets(first: 100, where: {chainId_in: [$chainId]}) {
+  markets(first: 100, orderBy: SupplyAssetsUsd, orderDirection: Desc, where: {chainId_in: [$chainId]}) {
     items {
       marketId
       loanAsset { address symbol decimals }
@@ -162,6 +168,9 @@ func (c *baseYieldClient) fetchMorphoRates(ctx context.Context, chainID uint64) 
 	// loan asset. Take the highest-APY market per asset for the strategist.
 	best := map[string]YieldRate{}
 	for _, m := range items {
+		if m.State.SupplyAssetsUsd < minYieldTVLUSD || m.State.SupplyApy > maxMorphoAPY {
+			continue // dust and broken-oracle markets quote absurd rates
+		}
 		key := m.LoanAsset.Address
 		cur, ok := best[key]
 		if !ok || m.State.SupplyApy > cur.APY {

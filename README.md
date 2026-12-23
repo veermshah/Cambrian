@@ -16,11 +16,11 @@ Mainnet is gated behind the validation suite described below.
 
 ![A recorded run: the family tree grows epoch by epoch, lineages branch and die, and each death leaves a postmortem](docs/demo.gif)
 
-**Watch a run at [cambrian-phi.vercel.app](https://cambrian-phi.vercel.app).** The showcase site in [`site/`](site/) replays recorded runs:
-the family tree growing and dying back, the leaderboard, each agent's
-strategist reasoning, every offspring proposal with its review and
-backtest, and the sealed holdout at the end. It is a static Next.js export
-and needs no backend.
+**Watch it at [cambrian-phi.vercel.app](https://cambrian-phi.vercel.app).** The site in [`site/`](site/)
+shows the live swarm trading on real prices with pretend money, lets you grow
+a swarm of your own in the browser (the Go simulator compiled to WebAssembly),
+and replays recorded runs: the family tree, each agent's life, every rejected
+child with its reason, and the sealed holdout at the end.
 
 ## Ways to run it
 
@@ -80,7 +80,7 @@ through the official Go SDK. Set one key and every agent uses it:
 ```sh
 ANTHROPIC_API_KEY=sk-ant-...      # never commit this
 ORCHESTRATOR_MODEL=claude-opus-5-5
-LLM_SPEND_CAP_USD=90              # hard stop for the whole process
+LLM_SPEND_CAP_USD=20              # hard stop for each calendar month
 LLM_EFFORT=low
 ```
 
@@ -205,7 +205,8 @@ flowchart LR
 | `internal/chain` | `ChainClient` interface with Solana and Base implementations, DEX and lending adapters, shared price cache. |
 | `internal/llm` | Claude client on the official Anthropic Go SDK (prompt caching, effort, server-side fallback), optional OpenAI client, model registry, per-call cost accounting and spend cap, fake client for tests. |
 | `internal/sim` | Regime-switching market generator, shared simulated chains, run recorder and the bundle schema the site reads. |
-| `site/` | Next.js static showcase that replays recorded runs. |
+| `site/` | The Next.js website: live swarm, browser simulator, recorded runs. |
+| `cmd/sim-wasm` | The simulator compiled for the browser. Rebuild with `make wasm`. |
 | `internal/intelligence` | Typed Redis pub/sub for agent signals, per-agent signal accuracy (agents that are right get more weight), market knowledge graph with decay and contradiction handling. |
 | `internal/backtesting` | Price history collector and a replay engine over a mock chain. |
 | `internal/security` | AES-256-GCM key manager, log redactor, pre-flight transaction validator with per-chain destination allowlists. |
@@ -261,14 +262,16 @@ set -a; source .env; set +a
 | `ANTHROPIC_API_KEY` | no | Claude, the main brain for strategists, reviews and the orchestrator |
 | `OPENAI_API_KEY` | no | Optional fallback models; offered to evolution only when set |
 | `ORCHESTRATOR_MODEL` | no | Model for epoch-level decisions (default `claude-opus-5-5`) |
-| `LLM_SPEND_CAP_USD` | no | Hard cap on LLM spend per process (default 90) |
+| `LLM_SPEND_CAP_USD` | no | Hard cap on LLM spend per calendar month, kept in Postgres (default 20) |
 | `LLM_EFFORT` | no | Thinking effort for Claude 5.5 models (default `low`) |
 | `HELIUS_DEVNET_URL`, `ALCHEMY_BASE_SEPOLIA_URL` | no | Chain RPCs; defaults to public devnet endpoints |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Alerts and daily digest |
 | `MONTHLY_BUDGET_USD` | no | Spend cap for LLM + infra + RPC (default 100) |
 | `LOG_LEVEL` | no | `debug`, `info` (default), `warn`, `error` |
 | `API_ADDR` | no | API bind address (default `:8080`) |
-| `EPOCH_INTERVAL` | no | Epoch cadence as a Go duration (default `1h`) |
+| `EPOCH_INTERVAL` | no | Epoch cadence as a Go duration (default `24h`) |
+| `PAPER_NOTIONAL_USD` | no | Paper money each agent trades with (default 1000) |
+| `MIN_POPULATION`, `MAX_POPULATION` | no | Founders arrive below the first, newcomers displace the weakest at the second (default 6 and 16) |
 | `BASE_SEPOLIA_FAUCET_KEY` | no | Used only by `cmd/devnet-fund` |
 
 ### Boot the swarm

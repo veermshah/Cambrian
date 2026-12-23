@@ -1,3 +1,5 @@
+//go:build !js
+
 package llm
 
 import (
@@ -184,11 +186,4 @@ func (c *AnthropicClient) Complete(ctx context.Context, system, user string, max
 
 func (c *AnthropicClient) CalculateCost(inputTokens, outputTokens int) float64 {
 	return computeCost(c.model, inputTokens, outputTokens)
-}
-
-func truncateForLog(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
 }

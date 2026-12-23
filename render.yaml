@@ -6,7 +6,8 @@
 #
 # Free-tier limits worth knowing (render.com/docs/free):
 # - The web service sleeps after 15 idle minutes and takes about a
-#   minute to wake. See .github/workflows/keep-awake.yml.
+#   minute to wake. A Vercel cron on the site (site/vercel.json) keeps it
+#   up 11 hours a day.
 # - 750 free instance hours a month per workspace, shared by every free
 #   web service in it.
 # - Postgres lives on Neon's free plan, not Render: Render's free
@@ -20,7 +21,7 @@ services:
     runtime: docker
     plan: free
     region: oregon
-    branch: improve/evolution-loop-claude-showcase
+    branch: main
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
     envVars:
@@ -55,6 +56,7 @@ services:
         generateValue: true
       # Optional, set in the dashboard when ready:
       #   ANTHROPIC_API_KEY  - Claude strategists and orchestrator
+      #   LLM_SPEND_CAP_USD  - most Claude may cost in a calendar month (default 20)
       #   JUPITER_API_KEY    - higher Jupiter quote limits
 
   - type: keyvalue

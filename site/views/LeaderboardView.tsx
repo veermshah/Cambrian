@@ -1,5 +1,6 @@
 import type { RunBundle } from "@/lib/run-bundle";
 import { modelsIn, pnlScale } from "@/lib/derive";
+import { bodyOf } from "@/lib/genes";
 import Leaderboard, { type BoardRow } from "@/components/Leaderboard";
 import RunHeader from "@/components/RunHeader";
 
@@ -21,6 +22,7 @@ export default function LeaderboardView({ bundle, base }: { bundle: RunBundle; b
     trades: a.trade_count,
     winRate: a.win_rate,
     children: a.children.length,
+    body: bodyOf(a),
   }));
   return (
     <>
@@ -28,8 +30,7 @@ export default function LeaderboardView({ bundle, base }: { bundle: RunBundle; b
       <section className="wrap section">
         <h1>Leaderboard</h1>
         <p className="section-lede">
-          Every agent that ever lived, ranked by net P&amp;L: what it made trading minus what it paid for its own LLM
-          calls and infrastructure. Gross profit that disappears into inference is the most common way to die.
+          Every agent that ever lived, ranked by profit: what it made by trading, less what it paid in rent and for advice.
         </p>
         <Leaderboard rows={rows} base={base} scale={pnlScale(bundle.agents)} models={modelsIn(bundle)} />
       </section>

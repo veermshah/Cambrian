@@ -30,18 +30,18 @@ export default function HoldoutView({ bundle, base }: { bundle: RunBundle; base:
         <p className="section-lede">
           A population that evolves on a market can simply memorise it. To check, the last stretch of market data,{" "}
           {fmtDate(h.start)} to {fmtDate(h.end)}, was sealed before the run started. When evolution ended, the
-          surviving agents and the original seed generation each traded that window exactly once, with the same starting
+          surviving agents and the original founders each traded that window exactly once, with the same starting
           capital, and nothing was tuned on the result.
         </p>
         <div className="split">
           <HoldoutBars bundle={bundle} />
           <dl className="stat-table">
             <div><dt>Evolved agents</dt><dd>{ev.n}</dd></div>
-            <div><dt>Seed agents</dt><dd>{sd.n}</dd></div>
+            <div><dt>Founders</dt><dd>{sd.n}</dd></div>
             <div><dt>Median, evolved</dt><dd>{fmtUsd(ev.median, { sign: true })}</dd></div>
-            <div><dt>Median, seeds</dt><dd>{fmtUsd(sd.median, { sign: true })}</dd></div>
+            <div><dt>Median, founders</dt><dd>{fmtUsd(sd.median, { sign: true })}</dd></div>
             <div><dt>Profitable, evolved</dt><dd>{fmtPct(ev.profitable)}</dd></div>
-            <div><dt>Profitable, seeds</dt><dd>{fmtPct(sd.profitable)}</dd></div>
+            <div><dt>Profitable, founders</dt><dd>{fmtPct(sd.profitable)}</dd></div>
             <div><dt>Difference in means</dt><dd>{fmtUsd(ev.mean - sd.mean, { sign: true })}</dd></div>
             <div><dt>Welch t statistic</dt><dd>{welch.toFixed(2)}</dd></div>
           </dl>
@@ -62,7 +62,7 @@ export default function HoldoutView({ bundle, base }: { bundle: RunBundle; base:
               {bundle.run.mode !== "devnet" && " Results on a simulated market do not carry over to real markets."}
             </li>
             <li>
-              One held-out window is one draw. With {ev.n} evolved and {sd.n} seed agents, a Welch t of{" "}
+              One held-out window is one draw. With {ev.n} evolved and {sd.n} founders, a Welch t of{" "}
               {welch.toFixed(2)} is a rough guide to separation, not a significance test you should trade on.
             </li>
             <li>
@@ -83,7 +83,7 @@ export default function HoldoutView({ bundle, base }: { bundle: RunBundle; base:
             </ol>
           </div>
           <div>
-            <h3>Seed generation</h3>
+            <h3>Founders</h3>
             <ol className="mini-list">
               {[...h.seeds].sort((a, b) => b.net_pnl_usd - a.net_pnl_usd).map((x) => (
                 <li key={x.agent_id}>

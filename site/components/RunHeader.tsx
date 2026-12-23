@@ -56,7 +56,7 @@ export default function RunHeader({ bundle, base }: { bundle: RunBundle; base: s
           </p>
           <RunBadges bundle={bundle} />
         </div>
-        <SectionNav base={base} />
+        <SectionNav base={base} run={r.id} />
       </div>
     </div>
   );

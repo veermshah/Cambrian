@@ -57,11 +57,11 @@ export function fmtDateShort(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-// ---- colour: diverging P&L scale, loss (amber) -> neutral -> profit (lagoon)
+// ---- colour: a ledger's scale, loss in red ink, profit in black
 
-const LOSS = [235, 164, 74];
-const MID = [122, 138, 150];
-const GAIN = [82, 199, 184];
+const LOSS = [165, 52, 28];
+const MID = [111, 99, 76];
+const GAIN = [31, 27, 22];
 function mix(a: number[], b: number[], t: number): string {
   const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
   return `rgb(${c[0]} ${c[1]} ${c[2]})`;
@@ -80,7 +80,7 @@ export function pnlScale(agents: Pick<AgentRecord, "net_pnl_usd">[]): number {
 }
 
 // Distinct hues for lineage roots (Muller plot, tree root labels).
-const LINEAGE_HUES = ["#52c7b8", "#eba44a", "#a99ce0", "#7fb2e5", "#d98aa8", "#b9c66a", "#e08560", "#6fd3e0", "#c9a77c", "#8fd19e"];
+const LINEAGE_HUES = ["#b4472c", "#3f7765", "#8f6212", "#5d7f98", "#94566a", "#6d7a2c", "#c07a4f", "#4d8f96", "#7c6a52", "#7d9b63"];
 export function lineageColor(index: number): string {
   return LINEAGE_HUES[index % LINEAGE_HUES.length];
 }

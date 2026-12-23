@@ -32,18 +32,18 @@ export default function ArchiveExplorer({ snapshots, names, models, tasks, chain
     <div className="archive">
       <div className="archive-controls">
         <label className="scrub">
-          <span>Epoch {snap.epoch}</span>
+          <span>Day {snap.epoch}</span>
           <input
             type="range"
             min={0}
             max={last}
             value={idx}
             onChange={(e) => setIdx(Number(e.target.value))}
-            aria-valuetext={`Epoch ${snap.epoch}`}
+            aria-valuetext={`Day ${snap.epoch}`}
           />
         </label>
         <p aria-live="polite">
-          {filled} of {snap.cells.length} niches hold an elite. Outlined cells changed hands this epoch.
+          {filled} of {snap.cells.length} niches are taken. Outlined ones changed hands on this day.
         </p>
       </div>
       <div className="archive-panels">
@@ -69,7 +69,7 @@ export default function ArchiveExplorer({ snapshots, names, models, tasks, chain
                       const dead = e && e.dead_by !== null && e.dead_by <= snap.epoch;
                       return (
                         <td key={ch} className={`cell${c?.elite_id ? "" : " cell-empty"}${changed(m, t, ch) ? " cell-new" : ""}`}
-                          style={c?.fitness_usd != null ? { background: pnlColor(c.fitness_usd, scale) } : undefined}>
+                          style={c?.fitness_usd != null ? { color: pnlColor(c.fitness_usd, scale) } : undefined}>
                           {c?.elite_id ? (
                             <a href={`${base}/agents/${c.elite_id}/`}>
                               <span className="cell-name">{dead ? "† " : ""}{e?.name ?? c.elite_id}</span>

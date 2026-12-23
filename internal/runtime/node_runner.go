@@ -89,8 +89,27 @@ type NodeRunnerConfig struct {
 	// Zero ⇒ falls back to time.Time{} (cycle starts at the epoch).
 	HibernationAnchor time.Time
 
+	// CapitalUSD is the money the agent started with: the opening balance
+	// of its ledger.
+	CapitalUSD float64
+	// FirstStrategistDelay runs the first strategist cycle this long after
+	// start instead of a full interval later. A host that restarts more
+	// often than the interval would otherwise never reach one. Zero keeps
+	// the plain ticker.
+	FirstStrategistDelay time.Duration
+
 	Clock Clock
 }
+
+// StateStore is the optional NodeStore extension that persists task
+// state. *db.Queries satisfies it.
+type StateStore interface {
+	SaveTaskState(ctx context.Context, agentID string, state json.RawMessage, equityUSD, capitalUSD float64) error
+}
+
+// stateSaveInterval is how often a quiet agent's marks are saved; trades
+// save at once.
+const stateSaveInterval = 5 * time.Minute
 
 // NodeStore is the DB surface a NodeRunner needs. Production: *db.Queries.
 // Tests pass a fake. Kept narrow so the runtime stays unit-testable.
@@ -113,6 +132,8 @@ type NodeRunner struct {
 
 	// runtime state
 	paused     atomic.Bool
+	killed     atomic.Bool
+	lastSave   atomic.Int64
 	tickCount  atomic.Int64
 	stratCount atomic.Int64
 	beatCount  atomic.Int64
@@ -186,18 +207,85 @@ func (n *NodeRunner) Run(ctx context.Context) error {
 	g.Go(func() error { return n.strategistLoop(gctx) })
 	g.Go(func() error { return n.heartbeatLoop(gctx) })
 	err := g.Wait()
-	// On shutdown, ask the task to flatten positions. Use a fresh
-	// background context with a short budget — the parent ctx is
-	// already cancelled, so passing it would no-op every chain call.
+	// Use a fresh background context with a short budget: the parent ctx
+	// is already cancelled, so passing it would no-op every call.
 	if errors.Is(err, context.Canceled) || err == nil {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		endCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if _, closeErr := n.cfg.Task.CloseAllPositions(closeCtx); closeErr != nil {
+		// A process restart is not a death. When positions can be saved
+		// they stay open; only a killed agent sells everything.
+		if n.canSaveState() && !n.killed.Load() {
+			if saveErr := n.SaveState(endCtx); saveErr != nil {
+				n.cfg.Log.Warnw("noderunner_save_state_failed",
+					"agent_id", n.cfg.AgentID, "error", saveErr)
+			}
+			return err
+		}
+		trades, closeErr := n.cfg.Task.CloseAllPositions(endCtx)
+		if closeErr != nil {
 			n.cfg.Log.Warnw("noderunner_close_positions_failed",
 				"agent_id", n.cfg.AgentID, "error", closeErr)
 		}
+		n.logTrades(endCtx, trades)
+		_ = n.SaveState(endCtx)
 	}
 	return err
+}
+
+// MarkKilled makes the runner close its positions when it stops, instead
+// of saving them for the next boot.
+func (n *NodeRunner) MarkKilled() { n.killed.Store(true) }
+
+func (n *NodeRunner) canSaveState() bool {
+	_, task := n.cfg.Task.(tasks.Persistent)
+	_, store := n.cfg.Store.(StateStore)
+	return task && store
+}
+
+// SaveState writes the task's positions and equity to the store. It is a
+// no-op when the task or the store cannot do it.
+func (n *NodeRunner) SaveState(ctx context.Context) error {
+	if !n.canSaveState() {
+		return nil
+	}
+	p := n.cfg.Task.(tasks.Persistent)
+	raw, err := p.SaveState()
+	if err != nil {
+		return err
+	}
+	if err := n.cfg.Store.(StateStore).SaveTaskState(ctx, n.cfg.AgentID, raw, p.EquityUSD(), n.cfg.CapitalUSD); err != nil {
+		return err
+	}
+	n.lastSave.Store(n.cfg.Clock.Now().UnixNano())
+	return nil
+}
+
+func (n *NodeRunner) logTrades(ctx context.Context, trades []tasks.Trade) {
+	for _, t := range trades {
+		fee := t.FeePaid
+		if fee == 0 && t.IsPaperTrade {
+			fee = tasks.ExecutionCostUSD(t)
+		}
+		row := db.Trade{
+			AgentID:          n.cfg.AgentID,
+			Chain:            t.Chain,
+			TradeType:        t.TradeType,
+			TokenPair:        t.TokenPair,
+			DEX:              t.DEX,
+			AmountIn:         t.AmountIn,
+			AmountOut:        t.AmountOut,
+			FeePaid:          fee,
+			PnL:              t.PnL,
+			TxSignature:      t.TxSignature,
+			IsPaperTrade:     t.IsPaperTrade,
+			BanditPolicyUsed: t.BanditPolicyUsed,
+			Metadata:         marshalMetadata(t.Metadata),
+		}
+		if err := n.cfg.Store.LogTrade(ctx, row); err != nil {
+			n.cfg.Log.Warnw("monitor_log_trade_failed",
+				"agent_id", n.cfg.AgentID, "error", err)
+		}
+	}
 }
 
 // monitorLoop calls Task.RunTick on cadence. Tick output is persisted
@@ -227,24 +315,11 @@ func (n *NodeRunner) monitorLoop(ctx context.Context) error {
 					"agent_id", n.cfg.AgentID, "error", err)
 				continue
 			}
-			for _, t := range trades {
-				row := db.Trade{
-					AgentID:          n.cfg.AgentID,
-					Chain:            t.Chain,
-					TradeType:        t.TradeType,
-					TokenPair:        t.TokenPair,
-					DEX:              t.DEX,
-					AmountIn:         t.AmountIn,
-					AmountOut:        t.AmountOut,
-					FeePaid:          t.FeePaid,
-					PnL:              t.PnL,
-					TxSignature:      t.TxSignature,
-					IsPaperTrade:     t.IsPaperTrade,
-					BanditPolicyUsed: t.BanditPolicyUsed,
-					Metadata:         marshalMetadata(t.Metadata),
-				}
-				if err := n.cfg.Store.LogTrade(ctx, row); err != nil {
-					n.cfg.Log.Warnw("monitor_log_trade_failed",
+			n.logTrades(ctx, trades)
+			due := n.cfg.Clock.Now().UnixNano()-n.lastSave.Load() >= int64(stateSaveInterval)
+			if len(trades) > 0 || due {
+				if err := n.SaveState(ctx); err != nil {
+					n.cfg.Log.Warnw("noderunner_save_state_failed",
 						"agent_id", n.cfg.AgentID, "error", err)
 				}
 			}
@@ -258,24 +333,28 @@ func (n *NodeRunner) monitorLoop(ctx context.Context) error {
 func (n *NodeRunner) strategistLoop(ctx context.Context) error {
 	tk := n.cfg.Clock.NewTicker(n.cfg.StrategistInterval)
 	defer tk.Stop()
+	var first <-chan time.Time
+	if n.cfg.FirstStrategistDelay > 0 && n.cfg.FirstStrategistDelay < n.cfg.StrategistInterval {
+		first = n.cfg.Clock.After(n.cfg.FirstStrategistDelay)
+	}
+	tick := func() {
+		if n.paused.Load() || (n.cfg.Breaker != nil && n.cfg.Breaker.Halted()) || !n.isAwake() {
+			return
+		}
+		if err := n.runStrategistOnce(ctx); err != nil {
+			n.cfg.Log.Warnw("strategist_cycle_failed",
+				"agent_id", n.cfg.AgentID, "error", err)
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-first:
+			first = nil
+			tick()
 		case <-tk.C():
-			if n.paused.Load() {
-				continue
-			}
-			if n.cfg.Breaker != nil && n.cfg.Breaker.Halted() {
-				continue
-			}
-			if !n.isAwake() {
-				continue
-			}
-			if err := n.runStrategistOnce(ctx); err != nil {
-				n.cfg.Log.Warnw("strategist_cycle_failed",
-					"agent_id", n.cfg.AgentID, "error", err)
-			}
+			tick()
 		}
 	}
 }

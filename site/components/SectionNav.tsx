@@ -12,7 +12,7 @@ const SECTIONS = [
   { href: "/holdout/", label: "Held-out test" },
 ];
 
-export default function SectionNav({ base }: { base: string }) {
+export default function SectionNav({ base, run }: { base: string; run: string }) {
   const pathname = usePathname() ?? "/";
   const norm = (p: string) => (p.endsWith("/") ? p : `${p}/`);
   const here = norm(pathname);
@@ -20,7 +20,8 @@ export default function SectionNav({ base }: { base: string }) {
     <nav className="section-nav" aria-label="Run sections">
       <ul>
         {SECTIONS.map((s) => {
-          const href = norm(`${base}${s.href}`);
+          // The front page is the site's own; every run's overview lives under /runs.
+          const href = s.href === "/" ? `/runs/${run}/` : norm(`${base}${s.href}`);
           const active = s.href === "/" ? here === href : here.startsWith(href);
           return (
             <li key={s.href}>

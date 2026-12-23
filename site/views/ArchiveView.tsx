@@ -11,12 +11,12 @@ export default function ArchiveView({ bundle, base }: { bundle: RunBundle; base:
     <>
       <RunHeader bundle={bundle} base={base} />
       <section className="wrap section">
-        <h1>MAP-Elites archive</h1>
+        <h1>A champion for every niche</h1>
         <p className="section-lede">
-          The archive keeps the best agent found so far in every niche: each combination of task, chain and strategist
-          model. Parents are drawn from it, so a niche that holds a decent elite keeps getting explored even when another
-          niche is winning. Drag through the epochs to watch niches fill and change hands. A dagger marks an elite that
-          has since died; its genome stays in the archive.
+          A niche is one way of trading, on one chain, with one adviser. The archive remembers the best agent each niche
+          has ever had, and parents are drawn from it, so a niche keeps being explored even while another is winning.
+          Drag through the days to watch niches fill and change hands. A dagger marks a champion that has since died. The
+          method is called MAP-Elites.
         </p>
         <ArchiveExplorer
           snapshots={bundle.archive}
